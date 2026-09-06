@@ -1,6 +1,7 @@
 import {
   APICallError, LoadAPIKeyError, NoSuchModelError, TypeValidationError,
 } from "@ai-sdk/provider";
+import { RetryError } from "ai";
 import { BabelError } from "../../../core/errors.ts";
 
 /**
@@ -31,6 +32,8 @@ const CONTEXT_TOO_LONG = /context length|context window|too many tokens|maximum.
 const SHAPE_REFUSED = /response_format|json_schema|structured output/i;
 /** Long enough for a provider's sentence, short enough not to be a transcript. */
 const BODY_KEPT = 500;
+/** The same idea for a thrown message, which is a sentence and not a document. */
+const MESSAGE_KEPT = 300;
 const UNREACHABLE = new Set([
   "ECONNRESET", "ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EPIPE", "ETIMEDOUT", "UND_ERR_SOCKET",
 ]);
@@ -59,6 +62,33 @@ function systemCodeOf(error: unknown): string {
   const cause = (error as { cause?: unknown }).cause;
   const nested = (cause as { code?: unknown } | undefined)?.code;
   return typeof nested === "string" ? nested : "";
+}
+
+/**
+ * The little an unnamed failure can be asked to say about itself.
+ *
+ * The last branch of this file used to keep nothing. `run-ended-badly` writes
+ * the code, the fault, the message and the detail — the `cause` is not among
+ * them and could not be, being the very object this file exists to not copy —
+ * so an error that fell through here left the diagnostics file with the one
+ * sentence that explains nothing: failed in a way nobody has named. The way
+ * was knowable. It just was not written down.
+ *
+ * Three named fields, and the rule the rest of the file keeps: nothing is
+ * copied wholesale, and the message is cut, because a message is a sentence
+ * and an error that answers with a document is exactly the one that should
+ * not be quoted in full.
+ */
+function unnamed(error: unknown): Record<string, string> {
+  const name = nameOf(error);
+  const message = error instanceof Error ? error.message : String(error);
+  const errno = systemCodeOf(error);
+
+  return {
+    ...(name === "" ? {} : { name }),
+    ...(message === "" ? {} : { message: message.slice(0, MESSAGE_KEPT) }),
+    ...(errno === "" ? {} : { errno }),
+  };
 }
 
 function apiCallError(error: APICallError): BabelError {
@@ -149,6 +179,17 @@ export function classifyProviderError(error: unknown): BabelError {
       });
   }
 
+  // A wrapper, not a failure: the SDK gave up on something and this is the
+  // giving up. What matters is what it gave up on, so the last of the errors
+  // it collected is judged instead — a 429 wrapped three deep is still a 429,
+  // and calling the wrapper a defect is how a pause of seconds used to end a
+  // run. `sdk.ts` forbids the retry that builds this, which makes reading it
+  // the second lock rather than the first.
+  if (RetryError.isInstance(error)) {
+    const last = error.lastError;
+    if (last !== undefined) return classifyProviderError(last);
+  }
+
   if (APICallError.isInstance(error)) return apiCallError(error);
 
   if (LoadAPIKeyError.isInstance(error)) {
@@ -180,6 +221,6 @@ export function classifyProviderError(error: unknown): BabelError {
   }
 
   return new BabelError("the provider failed in a way nobody has named", {
-    code: "PROVIDER_UNKNOWN", fault: "defect", cause: error,
+    code: "PROVIDER_UNKNOWN", fault: "defect", detail: unnamed(error), cause: error,
   });
 }

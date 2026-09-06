@@ -15,6 +15,8 @@ export interface GenerateInput {
   prompt: string;
   system?: string;
   maxOutputTokens?: number;
+  /** Always zero here. See `NO_SDK_RETRY`. */
+  maxRetries?: number;
   abortSignal?: AbortSignal;
   providerOptions?: GenerateTextInput["providerOptions"];
 }
@@ -71,6 +73,27 @@ function finish(reason: string | undefined): LlmResult["finishReason"] {
 }
 
 /**
+ * The prohibition below, said to the SDK instead of only about it.
+ *
+ * `generateText` and `generateObject` retry twice unless told not to, so the
+ * paragraph under this one described an intention while the default did the
+ * opposite: two retry layers, one of them invisible, and the 15 calls per
+ * chunk `retry.ts` promises as its worst case were quietly three times that.
+ *
+ * The multiplication was the smaller half. On the last failure the SDK does
+ * not rethrow what failed — it wraps it in a `RetryError`, and a wrapped 429
+ * is a 429 nothing recognises: `classify.ts` had no name for it, so it became
+ * a defect, and a defect is the one fault `RETRIES_ON` refuses to retry. That
+ * is how the decorator built precisely so a rate limit could not end a run
+ * came to sit through every rate limit without waking: the diagnostics of the
+ * runs that failed this way carry hundreds of slow calls and not one
+ * `provider-retry`.
+ *
+ * Zero, and the error arrives as the provider threw it.
+ */
+const NO_SDK_RETRY = 0;
+
+/**
  * `LlmBackend` over the AI SDK.
  *
  * This is the only place the core's port meets a real provider, and it is
@@ -97,6 +120,7 @@ export function sdkBackend(
         model: resolved.model as LanguageModel,
         prompt: input.prompt,
         system: input.system,
+        maxRetries: NO_SDK_RETRY,
         abortSignal: input.signal,
         providerOptions: resolved.options as GenerateTextInput["providerOptions"],
       };

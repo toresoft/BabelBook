@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { APICallError, LoadAPIKeyError, NoSuchModelError, TypeValidationError } from "@ai-sdk/provider";
+import { RetryError } from "ai";
 import { classifyProviderError } from "../engine/backends/classify.ts";
 
 /** An SDK error as a provider really builds one, key and all. */
@@ -183,12 +184,77 @@ describe("classifying what a provider answered", () => {
     expect(classified.fault).toBe("transient");
   });
 
+  /**
+   * The failure that used to end runs. The SDK gives up and wraps what it
+   * gave up on; the wrapper is the only thing that arrives, and it is not an
+   * `APICallError`, so the 429 inside it went unread and a pause of seconds
+   * was called a defect of the program. `sdk.ts` no longer lets the SDK retry,
+   * so this wrapper should not be built at all — this is the second lock, for
+   * every path that still might.
+   */
+  it("looks inside a retry wrapper and judges what actually failed", () => {
+    const classified = classifyProviderError(new RetryError({
+      message: "Failed after 3 attempts",
+      reason: "maxRetriesExceeded",
+      errors: [apiError({ statusCode: 500 }), apiError({ statusCode: 429, headers: { "retry-after": "4" } })],
+    }));
+
+    expect(classified.code).toBe("PROVIDER_RATE_LIMITED");
+    expect(classified.fault).toBe("throttled");
+    expect(classified.retryAfterMs).toBe(4000);
+  });
+
+  /** Nothing inside worth reading is still nothing: it stays what it was. */
+  it("keeps a retry wrapper with nothing in it a defect", () => {
+    const classified = classifyProviderError(new RetryError({
+      message: "Failed after 3 attempts", reason: "maxRetriesExceeded", errors: [],
+    }));
+
+    expect(classified.code).toBe("PROVIDER_UNKNOWN");
+    expect(classified.fault).toBe("defect");
+  });
+
   it("calls anything it does not recognise a defect, and keeps the cause", () => {
     const cause = new Error("who knows");
     const classified = classifyProviderError(cause);
     expect(classified.code).toBe("PROVIDER_UNKNOWN");
     expect(classified.fault).toBe("defect");
     expect(classified.cause).toBe(cause);
+  });
+
+  /**
+   * The `cause` above never reaches the diagnostics file: `run-ended-badly`
+   * writes `code`, `fault`, `message` and the detail, and the detail here was
+   * empty. So the one failure nobody has a name for was also the one failure
+   * that left nothing to name it with — five runs died of it and the file
+   * could say no more than "in a way nobody has named". Now it says which way.
+   */
+  it("makes an unnamed failure say what it was", () => {
+    const classified = classifyProviderError(new Error("who knows"));
+
+    expect(classified.detail).toMatchObject({ name: "Error", message: "who knows" });
+  });
+
+  /** Where the reason hides one level down, which is where fetch keeps it. */
+  it("reaches the system code a wrapper is hiding", () => {
+    const failed = new TypeError("fetch failed");
+    (failed as { cause?: unknown }).cause = { code: "UND_ERR_HEADERS_TIMEOUT" };
+
+    const classified = classifyProviderError(failed);
+
+    expect(classified.code).toBe("PROVIDER_UNKNOWN");
+    expect(classified.detail).toMatchObject({
+      name: "TypeError", message: "fetch failed", errno: "UND_ERR_HEADERS_TIMEOUT",
+    });
+  });
+
+  /** Named fields, truncated — never the error, whatever it is carrying. */
+  it("keeps the unnamed failure's detail short and to three fields", () => {
+    const long = new Error("x".repeat(5_000));
+    const classified = classifyProviderError(long);
+
+    expect(Object.keys(classified.detail).sort()).toEqual(["message", "name"]);
+    expect(String(classified.detail["message"]).length).toBeLessThanOrEqual(300);
   });
 
   /** The rule of the design, asserted at the one place that reads a raw error. */

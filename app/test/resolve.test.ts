@@ -172,6 +172,29 @@ describe("sdkBackend", () => {
   });
 
   /**
+   * The prohibition this file states, actually stated to the SDK.
+   *
+   * `generateText` retries twice by default. Left at the default there are two
+   * retry layers, one of them invisible: the budget `retry.ts` promises — 15
+   * calls per chunk, worst case — silently becomes three times that. Worse,
+   * the SDK wraps whatever finally failed in a `RetryError`, and a 429 that
+   * arrives wrapped is a 429 nobody can recognise: it was classified a defect,
+   * and a defect ends the run instead of waiting a second and asking again.
+   */
+  it("does not let the SDK retry underneath the engine", async () => {
+    const generate = vi.fn().mockResolvedValue({ text: "Uno", finishReason: "stop" });
+    const structured = vi.fn().mockResolvedValue({ object: {}, finishReason: "stop" });
+    const backend = sdkBackend(
+      { model: {}, modelId: "acme:m1", structured: true }, generate, structured);
+
+    await backend.call({ prompt: "One" });
+    await backend.call({ prompt: "One", schema: { type: "object" } });
+
+    expect(generate.mock.calls[0][0].maxRetries).toBe(0);
+    expect(structured.mock.calls[0][0].maxRetries).toBe(0);
+  });
+
+  /**
    * The point of the whole exercise: where the provider can impose the shape,
    * the answer arrives as an object and the instructions never have to argue
    * for a header, a marker and a terminator.
