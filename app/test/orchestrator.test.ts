@@ -12,6 +12,7 @@ import {
   makeMachineHost, restoreRunningProjects, USER_EVENTS,
 } from "../main/run/machine-host.ts";
 import { enterState, statesOf } from "../main/run/states.ts";
+import { candidatesKey } from "../main/run/candidates-key.ts";
 import { codeIndexKey } from "../main/run/code-index-key.ts";
 import { makeEngineRunner, reconcile, runProject } from "../main/run/orchestrator.ts";
 import type { EngineMessage, RunConfig } from "../shared/run.ts";
@@ -38,14 +39,32 @@ const config = (overrides: Partial<RunConfig> = {}): RunConfig => ({
   ...overrides,
 });
 
+/**
+ * Two units that say the same thing.
+ *
+ * The terms phase counts what the book repeats, so a book of one sentence has
+ * nothing to ask about and asks nothing. A test about what that phase spends,
+ * asks or gates on needs a book that repeats something.
+ */
+const repeating = (): TranslationUnit[] =>
+  [unit(1, "They reached Rivendell."), unit(2, "They reached Rivendell.")];
+
 function scriptedBackend(): FakeBackend {
   return new FakeBackend((call) => {
+    if (call.prompt.includes("KEEP <count>")) {
+      return { text: "KEEP 0\nEND", tokensIn: 10, tokensOut: 5, reasoningTokens: 0, finishReason: "stop" };
+    }
     if (call.prompt.includes("TERMS")) {
       return { text: "TERMS 0\nEND", tokensIn: 10, tokensOut: 5, reasoningTokens: 0, finishReason: "stop" };
     }
     if (call.prompt.includes("#CODEINDEX")) {
+      // The verdicts have to match the batch the question asked about: an
+      // answer of the wrong length is rejected and retried, and a test that
+      // counts prompts would be counting retries.
+      const header = /#CODEINDEX v1 batch=(\S+) count=(\d+)/.exec(call.prompt)!;
+      const verdicts = Array.from({ length: Number(header[2]) }, (_, at) => `[${at + 1}] translate`);
       return {
-        text: "#CODEVERDICT v1 batch=1/1 count=1\n[1] translate\n@end",
+        text: [`#CODEVERDICT v1 batch=${header[1]} count=${header[2]}`, ...verdicts, "@end"].join("\n"),
         tokensIn: 10,
         tokensOut: 5,
         reasoningTokens: 0,
@@ -105,7 +124,7 @@ describe("runProject", () => {
   });
 
   it("returns at the terms gate without spending on a later phase", async () => {
-    const store = new FakeStore([unit(1)]);
+    const store = new FakeStore(repeating());
     const backend = scriptedBackend();
     const { seen, emit } = collect();
 
@@ -120,17 +139,17 @@ describe("runProject", () => {
     expect(seen).toContainEqual({ type: "gate", gate: "terms" });
     expect(seen).toContainEqual({ type: "transition", event: "TERMS_READY" });
     expect(backend.prompts).toHaveLength(1);
-    expect(backend.prompts[0]).toContain("TERMS");
+    expect(backend.prompts[0]).toContain("KEEP");
     expect((await store.translations("k1")).size).toBe(0);
   });
 
   // Production break: a paid non-empty candidate report disappears before the user can review it.
   it("persists a non-empty candidate report as pending before the manual terms gate", async () => {
-    const store = new FakeStore([{
-      ...unit(1), source: "They reached Rivendell.", raw: "They reached Rivendell.",
-    }]);
-    const backend = new FakeBackend(() => ({
-      text: "TERMS 1\n[t:Rivendell] rule=dnt note=proper name\nOPEN 0\nEND",
+    const store = new FakeStore(repeating());
+    const backend = new FakeBackend((call) => ({
+      text: call.prompt.includes("KEEP <count>")
+        ? "KEEP 1\n[k:Rivendell]\nEND"
+        : "TERMS 1\n[t:Rivendell] rule=dnt note=proper name\nOPEN 0\nEND",
       tokensIn: 10,
       tokensOut: 5,
       reasoningTokens: 0,
@@ -145,9 +164,9 @@ describe("runProject", () => {
       signal: new AbortController().signal,
     });
 
-    expect(await store.candidateReport("k1")).toMatchObject({
+    expect(await store.candidateReport(candidatesKey("k1"))).toMatchObject({
       candidates: [{
-        source: "Rivendell", approval: "pending", occurrences: 1,
+        source: "Rivendell", approval: "pending", occurrences: 2,
         context: "They reached Rivendell.",
       }],
     });
@@ -201,7 +220,7 @@ describe("runProject", () => {
 
   // Production break: orchestration omits the exclusions gate after code indexing.
   it("returns at the code gate before translation", async () => {
-    const store = new FakeStore([unit(1)]);
+    const store = new FakeStore(repeating());
     const backend = scriptedBackend();
     const { seen, emit } = collect();
 
@@ -315,7 +334,8 @@ describe("runProject", () => {
       call: (input) => {
         if (!input.prompt.includes("#CODEINDEX")) {
           return Promise.resolve({
-            text: "TERMS 0\nEND", tokensIn: 1, tokensOut: 1, reasoningTokens: 0, finishReason: "stop",
+            text: input.prompt.includes("KEEP <count>") ? "KEEP 0\nEND" : "TERMS 0\nEND",
+            tokensIn: 1, tokensOut: 1, reasoningTokens: 0, finishReason: "stop",
           });
         }
         codeIndexCalls++;
@@ -367,6 +387,9 @@ describe("runProject", () => {
     db.prepare("INSERT INTO run (id, project_id, phase, started_at) VALUES ('r1','p1','run','2026-08-24')").run();
     const store = new SqliteProjectStore(db, "p1", "r1");
     const backend = new FakeBackend((call) => {
+      if (call.prompt.includes("KEEP <count>")) {
+        return { text: "KEEP 0\nEND", tokensIn: 1, tokensOut: 1, reasoningTokens: 0, finishReason: "stop" };
+      }
       if (call.prompt.includes("TERMS")) {
         return { text: "TERMS 0\nEND", tokensIn: 1, tokensOut: 1, reasoningTokens: 0, finishReason: "stop" };
       }
@@ -431,6 +454,9 @@ describe("runProject", () => {
   it("declares a fallback as a degradation and returns an incomplete summary", async () => {
     const store = new FakeStore([unit(1)]);
     const backend = new FakeBackend((call) => {
+      if (call.prompt.includes("KEEP <count>")) {
+        return { text: "KEEP 0\nEND", tokensIn: 1, tokensOut: 1, reasoningTokens: 0, finishReason: "stop" };
+      }
       if (call.prompt.includes("TERMS")) {
         return { text: "TERMS 0\nEND", tokensIn: 1, tokensOut: 1, reasoningTokens: 0, finishReason: "stop" };
       }
@@ -488,7 +514,7 @@ describe("runProject", () => {
    * already paid for the sampling, and used to record zero.
    */
   it("reports what it spent even when it stops at a gate", async () => {
-    const store = new FakeStore([unit(1)]);
+    const store = new FakeStore(repeating());
     const { seen, emit } = collect();
 
     const summary = await runProject({
@@ -638,7 +664,7 @@ describe("a run whose provider stumbles", () => {
     };
 
     await runProject({
-      store: new FakeStore([unit(1)]),
+      store: new FakeStore(repeating()),
       backend,
       config: config(),
       emit: () => {},

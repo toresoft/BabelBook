@@ -127,17 +127,35 @@ function verdictAnswer(header: RegExpExecArray): Response {
 }
 
 /**
- * Proposes terms the passage actually contains.
+ * Keeps the counted phrases that look like names.
  *
- * Answering `TERMS 0` was simpler and made the gate a screen that never asked
- * anything: every test walked past an empty list and proved nothing about it.
- * Inventing words instead would be worse — extraction discards a proposal the
- * book does not contain, so the gate would still be empty and the reason would
- * be hidden one layer deeper.
+ * The sifting question is a list to strike out, so a fake that keeps nothing
+ * makes the terms gate a screen that never asks anything — the failure the
+ * answer below was written to avoid, one stage earlier.
+ */
+function keepAnswer(prompt: string): Response {
+  const listed = prompt.split(/\r?\n/)
+    .flatMap((line) => /^- (.+) \(\d+\)$/.exec(line.trim())?.[1] ?? []);
+  const found = listed.filter((phrase) => /^[A-Z][a-z]{2,}$/.test(phrase)).slice(0, 2);
+
+  return {
+    text: [`KEEP ${found.length}`, ...found.map((phrase) => `[k:${phrase}]`), "END"].join("\n"),
+    ids: found,
+    kind: "terms",
+  };
+}
+
+/**
+ * Decides the terms it was handed, and only those.
+ *
+ * Inventing words would be worse than answering nothing: extraction discards a
+ * proposal the book does not contain, so the gate would still be empty and the
+ * reason would be hidden one layer deeper.
  */
 function termAnswer(prompt: string): Response {
-  const passage = prompt.split("---")[1] ?? "";
-  const found = [...new Set(passage.match(/\b[A-Z][a-z]{2,}\b/g) ?? [])].slice(0, 2);
+  const found = prompt.split(/\r?\n/)
+    .flatMap((line) => /^TERM (.+)$/.exec(line.trim())?.[1] ?? [])
+    .slice(0, 2);
   if (found.length === 0) return { text: "TERMS 0\nEND", ids: [], kind: "terms" };
 
   return {
@@ -163,7 +181,9 @@ function respond(prompt: string): Response {
     if (asked !== null) return verdictAnswer(asked);
   }
 
-  // Term extraction: the instruction block names the format verbatim.
+  // Term extraction, in two questions: the instruction block of each names its
+  // own format verbatim.
+  if (prompt.includes("KEEP <count>")) return keepAnswer(prompt);
   if (prompt.includes("TERMS <count>")) return termAnswer(prompt);
 
   const unitsAt = lines.findIndex((line) => /^UNITS\s+\d+$/.test(line.trim()));

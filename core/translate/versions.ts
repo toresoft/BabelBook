@@ -49,6 +49,21 @@ export const CONTEXT_VERSION = 1;
  */
 export const CODE_INDEX_VERSION = 2;
 
+/**
+ * 2: the pass counts what the book repeats and asks the model to judge the
+ * count, instead of naming the terms it can see in three sampled passages.
+ * Measured on a real book, those passages were 1.23% of the text: `elk`, with
+ * twenty-two occurrences, fell outside all three, was never proposed and never
+ * approved, and the translation called it a moose for the length of the novel.
+ * A report made under version 1 is a report about a page and a half, and the
+ * terms it does not mention are not terms the book does not have.
+ *
+ * Like `CODE_INDEX_VERSION`, it does NOT go into `cacheKey`: a translation was
+ * not produced by this question, and correcting this question must not throw
+ * the translation away.
+ */
+export const CANDIDATES_VERSION = 2;
+
 export interface CacheKeyInput {
   /**
    * The book the translation was made from.

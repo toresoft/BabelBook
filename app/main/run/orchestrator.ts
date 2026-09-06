@@ -14,6 +14,7 @@ import { createActor } from "xstate";
 import { classifyProviderError } from "../../engine/backends/classify.ts";
 import type { EngineRunner } from "../../engine/main.ts";
 import type { EngineMessage, RunConfig, RunSummary } from "../../shared/run.ts";
+import { candidatesKey } from "./candidates-key.ts";
 import { codeIndexKey } from "./code-index-key.ts";
 
 export type { RunConfig, RunSummary } from "../../shared/run.ts";
@@ -156,7 +157,8 @@ export async function runProject(deps: RunProjectDeps): Promise<RunSummary> {
 
   if (!actor.getSnapshot().context.hasApprovedTerms) {
     emit({ type: "phase", phase: "candidates" });
-    let report = await store.candidateReport(config.cacheKey);
+    const termsKey = candidatesKey(config.cacheKey);
+    let report = await store.candidateReport(termsKey);
     if (report === null) {
       const unitsBeforeTerms = await store.units();
       report = await extractCandidates({
@@ -168,7 +170,7 @@ export async function runProject(deps: RunProjectDeps): Promise<RunSummary> {
         signal,
         log,
       });
-      await store.putCandidateReport(config.cacheKey, report);
+      await store.putCandidateReport(termsKey, report);
     }
     if (config.autoAcceptTerms && report.candidates.length > 0) {
       await store.putTerms(report.candidates.map((candidate) => ({

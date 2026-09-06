@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { extractCandidates } from "../analyze/candidates.ts";
 import { FakeBackend } from "./fake/backend.ts";
+import type { LlmCall, LlmResult } from "../ports.ts";
 import type { TranslationUnit } from "../epub/index.ts";
 
 const units: TranslationUnit[] = Array.from({ length: 60 }, (_, i) => {
@@ -13,17 +14,30 @@ const units: TranslationUnit[] = Array.from({ length: 60 }, (_, i) => {
   };
 });
 
+const keep = `KEEP 2
+[k:Rivendell]
+[k:dwarf]
+END`;
+
 const answer = `TERMS 2
 [t:Rivendell] rule=dnt note=place name
 [t:dwarf] rule=must target=nano
 END`;
 
-const thrice = (text: string) => new FakeBackend([text, text, text]);
+const said = (text: string): LlmResult =>
+  ({ text, tokensIn: 0, tokensOut: 0, reasoningTokens: 0, finishReason: "stop" });
+
+/** The phrases are sifted first and the survivors decided after: two questions, two answers. */
+const asked = (sift: string, ...decide: string[]): FakeBackend => {
+  const left = [...decide];
+  return new FakeBackend((call: LlmCall) =>
+    said(call.prompt.includes("KEEP <count>") ? sift : (left.shift() ?? decide.at(-1)!)));
+};
 
 describe("extractCandidates", () => {
   it("reads the candidates and attaches the sentence they came from", async () => {
     const report = await extractCandidates({
-      units, backend: thrice(answer), sourceLanguage: "en", targetLanguage: "it",
+      units, backend: asked(keep, answer), sourceLanguage: "en", targetLanguage: "it",
     });
 
     const rivendell = report.candidates.find((c) => c.source === "Rivendell")!;
@@ -34,20 +48,21 @@ describe("extractCandidates", () => {
 
   it("counts occurrences in the book, not in the answer", async () => {
     const report = await extractCandidates({
-      units, backend: thrice(answer), sourceLanguage: "en", targetLanguage: "it",
+      units, backend: asked(keep, answer), sourceLanguage: "en", targetLanguage: "it",
     });
     expect(report.candidates.find((c) => c.source === "Rivendell")!.occurrences).toBe(30);
   });
 
-  it("proposes a term once, however many samples turned it up", async () => {
+  it("proposes a term once, however many times it was kept", async () => {
+    const twice = `KEEP 3\n[k:Rivendell]\n[k:dwarf]\n[k:Rivendell]\nEND`;
     const report = await extractCandidates({
-      units, backend: thrice(answer), sourceLanguage: "en", targetLanguage: "it",
+      units, backend: asked(twice, answer), sourceLanguage: "en", targetLanguage: "it",
     });
-    expect(report.candidates.filter((c) => c.source === "dwarf")).toHaveLength(1);
+    expect(report.candidates.filter((c) => c.source === "Rivendell")).toHaveLength(1);
   });
 
   it("puts the user's description in the prompt", async () => {
-    const backend = thrice(answer);
+    const backend = asked(keep, answer);
     await extractCandidates({
       units, backend, sourceLanguage: "en", targetLanguage: "it",
       description: "Second volume of a trilogy; Frodo is a hobbit, not a person",
@@ -57,7 +72,7 @@ describe("extractCandidates", () => {
 
   it("everything starts pending: nothing is approved by being proposed", async () => {
     const report = await extractCandidates({
-      units, backend: thrice(answer), sourceLanguage: "en", targetLanguage: "it",
+      units, backend: asked(keep, answer), sourceLanguage: "en", targetLanguage: "it",
     });
     expect(report.candidates.every((c) => c.approval === "pending")).toBe(true);
   });
@@ -65,18 +80,69 @@ describe("extractCandidates", () => {
   it("abstains instead of guessing when nothing came back in the format", async () => {
     const report = await extractCandidates({
       units, sourceLanguage: "en", targetLanguage: "it",
-      backend: thrice("I think the main terms are Rivendell and dwarf."),
+      backend: asked("I think the main terms are Rivendell and dwarf.", answer),
     });
     expect(report).toMatchObject({ abstained: true, candidates: [] });
   });
 
-  it("keeps what one good sample gave, even when another was malformed", async () => {
-    const report = await extractCandidates({
-      units, sourceLanguage: "en", targetLanguage: "it",
-      backend: new FakeBackend(["sorry, no idea", answer, answer]),
-    });
-    expect(report.abstained).toBe(false);
-    expect(report.candidates.map((c) => c.source).sort()).toEqual(["Rivendell", "dwarf"]);
+  /**
+   * The counting is exact and the sifting is not. A phrase that came back in a
+   * spelling the book does not use cannot be looked for, cannot be counted and
+   * cannot become a rule: the list it was drawn from is the list it has to be
+   * in.
+   */
+  it("will not carry a phrase the count never saw", async () => {
+    const backend = asked(`KEEP 2\n[k:Rivendell]\n[k:Numenor]\nEND`, answer);
+    await extractCandidates({ units, backend, sourceLanguage: "en", targetLanguage: "it" });
+
+    expect(backend.prompts[1]).toContain("TERM Rivendell");
+    expect(backend.prompts[1]).not.toContain("Numenor");
+  });
+
+  /**
+   * The regression this phase was rebuilt for. Three sampled windows read
+   * 1.23% of a real book, and a term outside them — `elk`, twenty-two
+   * occurrences — was never proposed, never approved, and came back as a
+   * different animal for the length of the novel. What the book repeats is now
+   * counted rather than glimpsed.
+   */
+  it("asks about a term no sampled window would have contained", async () => {
+    const far: TranslationUnit[] = [
+      ...units,
+      ...Array.from({ length: 4 }, (_, i) => ({
+        id: `c1.xhtml#${100 + i}`, kind: "block" as const, doc: "c1.xhtml", ordinal: 100 + i,
+        range: [0, 20] as [number, number], source: "An elk in the pass",
+        raw: "An elk in the pass",
+        state: "translate" as const,
+      })),
+    ];
+    const backend = asked(keep, answer);
+    await extractCandidates({ units: far, backend, sourceLanguage: "en", targetLanguage: "it" });
+
+    expect(backend.prompts[0]).toContain("elk");
+  });
+
+  it("shows three passages per term, from parts of the book that are far apart", async () => {
+    const backend = asked(`KEEP 1\n[k:Rivendell]\nEND`, answer);
+    await extractCandidates({ units, backend, sourceLanguage: "en", targetLanguage: "it" });
+
+    const decide = backend.prompts[1]!;
+    const passages = decide.slice(decide.indexOf("TERM Rivendell")).split("\n")
+      .filter((line) => line.startsWith("- "));
+    expect(passages).toHaveLength(3);
+  });
+
+  it("shows fewer than three when the book has fewer", async () => {
+    const scarce: TranslationUnit[] = ["A dwarf here", "A dwarf there"].map((source, i) => ({
+      id: `c1.xhtml#${i}`, kind: "block" as const, doc: "c1.xhtml", ordinal: i,
+      range: [0, source.length] as [number, number], source, raw: source,
+      state: "translate" as const,
+    }));
+    const backend = asked(`KEEP 1\n[k:dwarf]\nEND`, `TERMS 1\n[t:dwarf] rule=must target=nano\nEND`);
+    await extractCandidates({ units: scarce, backend, sourceLanguage: "en", targetLanguage: "it" });
+
+    const decide = backend.prompts[1]!;
+    expect(decide.split("\n").filter((line) => line.startsWith("- A dwarf"))).toHaveLength(2);
   });
 
   it("carries a term the model could not decide into the open questions", async () => {
@@ -86,21 +152,33 @@ OPEN 1
 [o:dwarf] a species or a surname here?
 END`;
     const report = await extractCandidates({
-      units, backend: thrice(withOpen), sourceLanguage: "en", targetLanguage: "it",
+      units, backend: asked(keep, withOpen), sourceLanguage: "en", targetLanguage: "it",
     });
     expect(report.open).toEqual([{ source: "dwarf", question: "a species or a surname here?" }]);
   });
 
-  it("opens a question when the samples disagree on the same term", async () => {
+  it("opens a question when two answers disagree on the same term", async () => {
     const asMust = `TERMS 1\n[t:Rivendell] rule=must target=Forravalle\nEND`;
     const asDnt = `TERMS 1\n[t:Rivendell] rule=dnt note=place name\nEND`;
     const report = await extractCandidates({
       units, sourceLanguage: "en", targetLanguage: "it",
-      backend: new FakeBackend([asMust, asDnt, asDnt]),
+      backend: asked(keep, asMust, asDnt),
+      // Two terms kept, one per batch, so the same term can come back twice.
+      decideMaxChars: 1,
     });
 
     expect(report.candidates.find((c) => c.source === "Rivendell")).toBeUndefined();
-    expect(report.open[0].source).toBe("Rivendell");
+    expect(report.open[0]!.source).toBe("Rivendell");
+  });
+
+  it("keeps what one answer gave, even when another was malformed", async () => {
+    const report = await extractCandidates({
+      units, sourceLanguage: "en", targetLanguage: "it",
+      backend: asked(keep, "sorry, no idea", answer),
+      decideMaxChars: 1,
+    });
+    expect(report.abstained).toBe(false);
+    expect(report.candidates.map((c) => c.source).sort()).toEqual(["Rivendell", "dwarf"]);
   });
 
   /**
@@ -114,7 +192,7 @@ END`;
   it("will not apply a rendering written in a script the target is not", async () => {
     const report = await extractCandidates({
       units,
-      backend: thrice(`TERMS 2
+      backend: asked(keep, `TERMS 2
 [t:Rivendell] rule=must target=瑞文戴尔 note=place name
 [t:dwarf] rule=must target=nano
 END`),
@@ -132,7 +210,7 @@ END`),
   it("says nothing about a term that is to be left alone", async () => {
     const report = await extractCandidates({
       units,
-      backend: thrice("TERMS 1\n[t:Rivendell] rule=dnt note=place name\nEND"),
+      backend: asked(keep, "TERMS 1\n[t:Rivendell] rule=dnt note=place name\nEND"),
       sourceLanguage: "en", targetLanguage: "it",
     });
 
@@ -141,17 +219,19 @@ END`),
 
   /** The languages are named, not spelled as tags: "into it" is not a language. */
   it("names the languages in words the model can act on", async () => {
-    const backend = thrice(answer);
+    const backend = asked(keep, answer);
     await extractCandidates({ units, backend, sourceLanguage: "en", targetLanguage: "it" });
 
-    expect(backend.prompts[0]).toContain("English");
-    expect(backend.prompts[0]).toContain("Italian");
+    for (const prompt of backend.prompts) {
+      expect(prompt).toContain("English");
+      expect(prompt).toContain("Italian");
+    }
   });
 
   it("discards a term the book does not contain, and says how many", async () => {
     const invented = `TERMS 1\n[t:Numenor] rule=dnt note=place name\nEND`;
     const report = await extractCandidates({
-      units, backend: thrice(invented), sourceLanguage: "en", targetLanguage: "it",
+      units, backend: asked(keep, invented), sourceLanguage: "en", targetLanguage: "it",
     });
 
     expect(report.candidates).toEqual([]);
@@ -161,31 +241,36 @@ END`),
   it("refuses a must rule with nothing to render it as", async () => {
     const bad = `TERMS 1\n[t:dwarf] rule=must\nEND`;
     const report = await extractCandidates({
-      units, backend: thrice(bad), sourceLanguage: "en", targetLanguage: "it",
+      units, backend: asked(keep, bad), sourceLanguage: "en", targetLanguage: "it",
     });
     expect(report).toMatchObject({ abstained: true, candidates: [] });
+  });
+
+  /** A book that was read and found to have no terms is not a book nobody read. */
+  it("does not abstain when the sifting kept nothing", async () => {
+    const report = await extractCandidates({
+      units, backend: asked("KEEP 0\nEND", answer), sourceLanguage: "en", targetLanguage: "it",
+    });
+    expect(report).toMatchObject({ abstained: false, candidates: [] });
   });
 
   it("stops on an abort signal", async () => {
     const controller = new AbortController();
     controller.abort();
     await expect(extractCandidates({
-      units, backend: thrice(answer), sourceLanguage: "en", targetLanguage: "it",
+      units, backend: asked(keep, answer), sourceLanguage: "en", targetLanguage: "it",
       signal: controller.signal,
     })).rejects.toThrow();
   });
 
-  it("reports one step per sample", async () => {
+  it("reports one step per question asked", async () => {
     const seen: Array<{ phase: string; done: number; total: number }> = [];
     await extractCandidates({
       units,
-      // Answers nothing usable, for ever. The parsing fails on every sample,
+      // Answers nothing usable, for ever. The parsing fails on every batch,
       // and that is the point: the bar measures the questions asked, not the
-      // answers understood — `answered` goes on measuring those.
-      backend: new FakeBackend(() => ({
-        text: "nothing in the format", tokensIn: 0, tokensOut: 0,
-        reasoningTokens: 0, finishReason: "stop",
-      })),
+      // answers understood.
+      backend: new FakeBackend(() => said("nothing in the format")),
       sourceLanguage: "en",
       targetLanguage: "it",
       progress: { report: (p) => seen.push({ phase: p.phase, done: p.done, total: p.total }) },
