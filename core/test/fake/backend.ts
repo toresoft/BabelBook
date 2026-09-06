@@ -24,6 +24,11 @@ export class FakeBackend implements LlmBackend {
     this.structured = structured;
   }
 
+  /** The prompt of the most recent call, which is what the last chunk was told. */
+  get lastPrompt(): string | undefined {
+    return this.prompts.at(-1);
+  }
+
   async call(input: LlmCall): Promise<LlmResult> {
     input.signal?.throwIfAborted();
     this.prompts.push(input.prompt);

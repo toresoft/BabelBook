@@ -22,6 +22,18 @@ const chunk = (units: TranslationUnit[]): Chunk => ({
 
 const ok = (body: string, count: number) => `UNITS ${count}\n${body}\nEND`;
 
+const nullProgress = { report() {} };
+
+/**
+ * Answers the same text on every call, so a chunk that retries — or a unit the
+ * answer never came back for — cannot run the fake out of script.
+ */
+const fakeBackend = (options: { structured?: boolean; answer: string }): FakeBackend =>
+  new FakeBackend(() => ({
+    text: options.answer,
+    tokensIn: 0, tokensOut: 0, reasoningTokens: 0, finishReason: "stop" as const,
+  }), options.structured === true);
+
 describe("translateChunk", () => {
   /**
    * A provider that can impose the shape is not asked for it in words: the
@@ -350,6 +362,67 @@ describe("translateUnits", () => {
     const summary = await run([unit(1, "One")], backend);
 
     expect(summary).toMatchObject({ tokensIn: 7, tokensOut: 3 });
+  });
+});
+
+describe("translateUnits and the registry of observed renderings", () => {
+  it("records a declared rendering once both halves are visible", async () => {
+    const store = fakeStore();
+    const backend = fakeBackend({
+      structured: true,
+      answer: JSON.stringify({
+        units: [{ id: "c1.xhtml#1", text: "La Contea è verde." }],
+        names: [{ source: "Shire", target: "Contea" }],
+      }),
+    });
+
+    await translateUnits({
+      units: [unit(1, "The Shire is green."), unit(2, "Back to the Shire.")],
+      store, backend, progress: nullProgress, cacheKey: "k1",
+      sourceLanguage: "en", targetLanguage: "it",
+    });
+
+    expect(await store.observed("k1"))
+      .toEqual([{ source: "Shire", target: "Contea", unitId: "c1.xhtml#1", occurrences: 2 }]);
+  });
+
+  it("does not record a rendering absent from the translation", async () => {
+    const store = fakeStore();
+    const backend = fakeBackend({
+      structured: true,
+      answer: JSON.stringify({
+        units: [{ id: "c1.xhtml#1", text: "La Terra è verde." }],
+        names: [{ source: "Shire", target: "Contea" }],
+      }),
+    });
+
+    await translateUnits({
+      units: [unit(1, "The Shire is green."), unit(2, "Back to the Shire.")],
+      store, backend, progress: nullProgress, cacheKey: "k1",
+      sourceLanguage: "en", targetLanguage: "it",
+    });
+
+    expect(await store.observed("k1")).toEqual([]);
+  });
+
+  it("sends an already observed rendering to a later chunk", async () => {
+    const store = fakeStore();
+    await store.putObserved("k1", {
+      source: "Shire", target: "Contea", unitId: "c1.xhtml#1", occurrences: 9,
+    });
+    const backend = fakeBackend({ structured: true, answer: JSON.stringify({
+      units: [{ id: "c1.xhtml#1", text: "La Contea è verde." }],
+    }) });
+
+    await translateUnits({
+      units: [unit(1, "The Shire is green.")],
+      store, backend, progress: nullProgress, cacheKey: "k1",
+      sourceLanguage: "en", targetLanguage: "it",
+    });
+
+    expect(backend.lastPrompt).toContain(
+      '- Shire: rendered as "Contea" elsewhere in this book',
+    );
   });
 });
 

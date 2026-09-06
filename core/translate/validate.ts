@@ -1,4 +1,5 @@
 import type { TranslationUnit } from "../epub/index.ts";
+import type { Declaration } from "./observed.ts";
 import { parseSchemaResponse } from "./schema.ts";
 import { foreignScript } from "./script.ts";
 import { parseResponse } from "./wire.ts";
@@ -27,6 +28,16 @@ export interface Validation {
   rejections: Rejection[];
   /** The answer stopped because it ran out of output budget. */
   truncated: boolean;
+  /**
+   * The renderings the answer declared, carried through unjudged.
+   *
+   * They travel with the validation because this is where the answer was
+   * already read: parsing it a second time to reach them would be paying twice
+   * for the same string. Unjudged because the six levels are about what a
+   * translation must be, and a declared rendering is not a translation — what
+   * makes one believable is the book, which this level does not hold.
+   */
+  names: Declaration[];
 }
 
 const MARKER_RESIDUE = /\[u:[^\]]+\]/;
@@ -105,6 +116,7 @@ export function validate(
         detail: format === "schema" ? "the answer is not the shape asked for" : "no UNITS header in the answer",
       }],
       truncated,
+      names: parsed.names,
     };
   }
 
@@ -189,5 +201,5 @@ export function validate(
     }
   }
 
-  return { accepted, rejections, truncated };
+  return { accepted, rejections, truncated, names: parsed.names };
 }

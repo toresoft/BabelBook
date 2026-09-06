@@ -3,7 +3,8 @@ import type { TermEntry } from "../glossary/index.ts";
 import type { TranslationUnit, UnitState } from "../epub/index.ts";
 import { isWork } from "../epub/index.ts";
 import { charsBudgetFor, planChunks, type Chunk } from "./plan.ts";
-import { termsForChunk } from "./terms.ts";
+import { observe, observedForChunk, type Declaration, type ObservedTerm } from "./observed.ts";
+import { mergeTerms, termsForChunk } from "./terms.ts";
 import { validate, type Rejection, type RejectionCode } from "./validate.ts";
 import { buildSchemaSystem } from "./instructions.ts";
 import { buildSchemaPayload, TRANSLATION_SCHEMA } from "./schema.ts";
@@ -37,6 +38,14 @@ export interface ChunkOutcome {
   tokensOut: number;
   /** Absent only when no call was made, which is to say when nothing was asked. */
   lastAnswer?: AnswerDiagnosis;
+  /**
+   * The renderings the answers declared, as they arrived.
+   *
+   * Unverified on purpose: `translateChunk` does not know the book, and the
+   * count of a term across it is what decides whether a declaration is worth
+   * keeping. The caller has the units and does the judging.
+   */
+  names: Declaration[];
 }
 
 export interface ChunkInput {
@@ -94,6 +103,7 @@ export async function translateChunk(input: ChunkInput): Promise<ChunkOutcome> {
   let tokensIn = 0;
   let tokensOut = 0;
   let lastAnswer: AnswerDiagnosis | undefined;
+  const names: Declaration[] = [];
 
   while (pending.length > 0 && attempts < maxAttempts) {
     input.signal?.throwIfAborted();
@@ -150,6 +160,7 @@ export async function translateChunk(input: ChunkInput): Promise<ChunkOutcome> {
       structured ? "schema" : "text",
     );
     for (const [unitId, text] of validation.accepted) translated.set(unitId, text);
+    names.push(...validation.names);
 
     // Visible at the first rejection instead of at the third. The engine has
     // always built this diagnosis and only ever kept it for `unit-fell-back`,
@@ -183,6 +194,7 @@ export async function translateChunk(input: ChunkInput): Promise<ChunkOutcome> {
     tokensIn,
     tokensOut,
     ...(lastAnswer === undefined ? {} : { lastAnswer }),
+    names,
   };
 }
 
@@ -307,8 +319,14 @@ export async function translateUnits(input: RunInput): Promise<RunSummary> {
       ? stopping
       : AbortSignal.any([input.signal, stopping]);
 
+    // Read per chunk, never once before the loop: the registry fills up while
+    // the run proceeds, and a chunk that started later should see what the
+    // ones before it settled. This is the whole mechanism.
+    const registry = await input.store.observed(input.cacheKey);
+    const chunkTerms = mergeTerms(observedForChunk(registry, chunk.units), terms);
+
     const outcome = await translateChunk({
-      chunk, terms, backend: input.backend, signal,
+      chunk, terms: chunkTerms, backend: input.backend, signal,
       ...(input.log === undefined ? {} : { log }),
     });
     tokensIn += outcome.tokensIn;
@@ -329,6 +347,42 @@ export async function translateUnits(input: RunInput): Promise<RunSummary> {
       translated++;
       if (same) identical++;
       input.progress.report({ phase: "translate", done: translated, total: work.length, unitId: unit.id });
+    }
+
+    // Judged here rather than in `translateChunk`, because the count of a term
+    // across the book is what decides, and only this level holds the book.
+    // A declaration that loses the race for its source is dropped: the unit it
+    // came from will show up in reconciliation like any other.
+    for (const declaration of outcome.names) {
+      for (const unit of chunk.units) {
+        const text = outcome.translated.get(unit.id);
+        if (text === undefined) continue;
+
+        const term = observe({
+          declaration, unit, translation: text,
+          targetLanguage: input.targetLanguage, units: input.units,
+        });
+        if (term === null) continue;
+
+        const first = await input.store.putObserved(input.cacheKey, term);
+        await input.store.event(first
+          ? {
+              code: "term-observed",
+              severity: "info",
+              payload: { source: term.source, target: term.target, unitId: term.unitId },
+            }
+          // Another chunk settled this name first, with a different rendering.
+          // Not a defect and not silence either: it is the one case where the
+          // book's own evidence disagreed with itself, and `candidates.ts`
+          // already treats that as a question for the user rather than a
+          // failure. The unit reconciles like any other; the question stays.
+          : {
+              code: "term-unsettled",
+              severity: "warning",
+              payload: { source: term.source, proposed: term.target, unitId: term.unitId },
+            });
+        break;
+      }
     }
 
     for (const fallen of outcome.fellBack) {
