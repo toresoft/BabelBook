@@ -13,6 +13,8 @@ const must = (source: string, target: string, origin: TermEntry["origin"] = "glo
   ({ source, target, rule: "must", origin });
 const prefer = (source: string, target: string): TermEntry =>
   ({ source, target, rule: "prefer", origin: "glossary" });
+const observed = (source: string, target: string): TermEntry =>
+  ({ source, target, rule: "prefer", origin: "observed" });
 
 describe("mergeTerms", () => {
   it("lets a project term win over a glossary term for the same source", () => {
@@ -23,6 +25,16 @@ describe("mergeTerms", () => {
   it("keeps terms only one side has", () => {
     const merged = mergeTerms([dnt("Rivendell")], [must("dwarf", "nano", "extracted")]);
     expect(merged.map((t) => t.source).sort()).toEqual(["Rivendell", "dwarf"]);
+  });
+
+  it("lets an approved term win over an observed rendering", () => {
+    expect(mergeTerms([observed("Shire", "Terra")], [must("Shire", "Contea")]))
+      .toEqual([must("Shire", "Contea")]);
+  });
+
+  it("keeps an observed rendering nobody decided otherwise", () => {
+    expect(mergeTerms([observed("Shire", "Contea")], [dnt("Rivendell")]))
+      .toEqual([observed("Shire", "Contea"), dnt("Rivendell")]);
   });
 });
 

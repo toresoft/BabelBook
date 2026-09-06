@@ -23,16 +23,22 @@ export interface Adherence {
 }
 
 /**
- * The active terminology: the project's terms win.
+ * The active terminology, weakest first: the last word wins.
  *
  * Whoever decided a term on this book had the book in front of them; whoever
- * wrote the glossary had a genre in mind. On a disagreement the closer view
- * is the better one.
+ * wrote the glossary had a genre in mind. On a disagreement the closer view is
+ * the better one.
+ *
+ * The rule generalises past those two. An observed rendering — one a model
+ * chose for itself during a run — is weaker than either, because nobody
+ * decided it at all: it is here so the rest of the book can agree with a
+ * choice already made rather than invent a second one, and it must yield to
+ * anyone who actually made a decision.
  */
-export function mergeTerms(glossaryTerms: TermEntry[], projectTerms: TermEntry[]): TermEntry[] {
+export function mergeTerms(weaker: TermEntry[], stronger: TermEntry[]): TermEntry[] {
   const merged = new Map<string, TermEntry>();
-  for (const term of glossaryTerms) merged.set(term.source, term);
-  for (const term of projectTerms) merged.set(term.source, term);
+  for (const term of weaker) merged.set(term.source, term);
+  for (const term of stronger) merged.set(term.source, term);
   return [...merged.values()];
 }
 
