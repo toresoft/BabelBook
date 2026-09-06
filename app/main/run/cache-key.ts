@@ -21,6 +21,7 @@ export function projectCacheKey(
   modelId: string,
   reasoning: string,
   format: "text" | "schema",
+  registry: boolean,
   versions: Versions = { prompt: PROMPT_VERSION, context: CONTEXT_VERSION },
 ): string {
   const row = db.prepare(`
@@ -49,5 +50,6 @@ export function projectCacheKey(
     sourceLanguage: row.sourceLanguage ?? "",
     targetLanguage: row.targetLanguage,
     glossaries: glossaries.map((glossary) => `${glossary.name}@${glossary.version}`),
+    registry,
   }, versions);
 }

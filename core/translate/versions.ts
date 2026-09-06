@@ -8,8 +8,9 @@ import { createHash } from "node:crypto";
  * resumed run would reuse work made under a different contract — silently, and
  * nobody would find it by reading the book.
  *
- * Whoever edits `instructions.ts` raises `PROMPT_VERSION` in the same commit;
- * whoever edits `plan.ts`'s context window raises `CONTEXT_VERSION`.
+ * Whoever edits `instructions.ts` or `schema.ts` raises `PROMPT_VERSION` in the
+ * same commit; whoever edits `plan.ts`'s context window raises
+ * `CONTEXT_VERSION`.
  *
  * 2: the instructions state the format contract — the header, the marker, the
  * terminator, the count, and a worked example — instead of asking for "the
@@ -25,8 +26,14 @@ import { createHash } from "node:crypto";
  * the target language repeated in the payload, immediately above the units.
  * Work made under version 2 was produced under instructions that let this
  * happen, and is not worth reusing.
+ *
+ * 4: the structured answer gained an optional channel, `names`, with which the
+ * model declares the renderings it chose for recurring names, and the preamble
+ * can carry observed entries marked as such. Work made under version 3 never
+ * saw them: reusing it under 4 would mount a book half bound by the registry
+ * and half not, and reconciliation could not tell the two halves apart.
  */
-export const PROMPT_VERSION = 3;
+export const PROMPT_VERSION = 4;
 export const CONTEXT_VERSION = 1;
 
 /**
@@ -77,6 +84,16 @@ export interface CacheKeyInput {
   targetLanguage: string;
   /** `name@version` for every active glossary, in any order. */
   glossaries: string[];
+  /**
+   * Whether the run recorded and reimposed the renderings it chose.
+   *
+   * It is an input, not a product: the registry itself is derived from the run
+   * and cannot be in the key — it would change while the run proceeds and
+   * invalidate the work just done. Whether it was switched on is a fact about
+   * how the work was commissioned, and work commissioned both ways is
+   * different work.
+   */
+  registry: boolean;
 }
 
 export interface Versions {
@@ -107,6 +124,7 @@ export function cacheKey(
     from: input.sourceLanguage,
     to: input.targetLanguage,
     glossaries: [...input.glossaries].sort(),
+    registry: input.registry,
   });
 
   return createHash("sha256").update(canonical, "utf8").digest("hex");

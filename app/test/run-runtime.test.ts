@@ -623,6 +623,6 @@ describe("a capability the endpoint refused", () => {
     const row = db.prepare("SELECT cache_key FROM project WHERE id = ?")
       .get(created.id) as { cache_key: string };
     expect(row.cache_key)
-      .toBe(projectCacheKey(db, created.id, "openai-compatible:m1", "off", "schema"));
+      .toBe(projectCacheKey(db, created.id, "openai-compatible:m1", "off", "schema", true));
   });
 });

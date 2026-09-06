@@ -465,6 +465,9 @@ export function makeRunRuntime(deps: RunRuntimeDeps): RunRuntime {
     const key = projectCacheKey(
       db, projectId, backend.kind === "sdk" ? backend.spec : "fake", reasoning,
       backend.kind === "sdk" && declared ? "schema" : "text",
+      // On until a user setting says otherwise: the registry is part of this
+      // plan's contract, and work made with it off is different work.
+      true,
     );
     // Written down, because every screen reads the key from here: the library
     // counts progress under it, the units tab shows translations under it, and

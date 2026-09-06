@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { cacheKey, CONTEXT_VERSION, PROMPT_VERSION } from "../translate/versions.ts";
+import { cacheKey, CONTEXT_VERSION, PROMPT_VERSION, type CacheKeyInput } from "../translate/versions.ts";
 
-const base = {
+const base: CacheKeyInput = {
   sourceSha256: "sha-of-the-book",
   modelId: "acme:m1",
   reasoning: "off",
-  format: "text" as const,
+  format: "text",
   sourceLanguage: "en",
   targetLanguage: "it",
   glossaries: ["fantasy@2"],
+  registry: false,
 };
 
 describe("cacheKey", () => {
@@ -34,6 +35,10 @@ describe("cacheKey", () => {
    */
   it("changes when the answer travelled under the other contract", () => {
     expect(cacheKey(base)).not.toBe(cacheKey({ ...base, format: "schema" }));
+  });
+
+  it("separates work made with the registry from work made without it", () => {
+    expect(cacheKey(base)).not.toBe(cacheKey({ ...base, registry: true }));
   });
 
   it("changes when the model changes", () => {
@@ -66,5 +71,11 @@ describe("cacheKey", () => {
   it("is stable across calls, and looks like a digest", () => {
     expect(cacheKey(base)).toBe(cacheKey({ ...base }));
     expect(cacheKey(base)).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe("PROMPT_VERSION", () => {
+  it("is 4: the schema contract gained a channel for declared renderings", () => {
+    expect(PROMPT_VERSION).toBe(4);
   });
 });
