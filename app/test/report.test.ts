@@ -1,6 +1,12 @@
+import type { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { loadMigrations, migrate, openDatabase } from "../main/db/open.ts";
 import { buildReport } from "../main/report/build.ts";
+
+/** The project, run and cache key every case of `buildReport` is seeded with. */
+const PROJECT = "p1";
+const RUN = "r1";
+const KEY = "k1";
 
 interface SeedOptions {
   events?: Array<[string, string]>;
@@ -21,13 +27,13 @@ function seeded(options: SeedOptions = {}) {
   db.prepare(`
     INSERT INTO project (id, filename, title, workspace_path, source_sha256, created_at,
                          target_language, state, layout, cache_key)
-    VALUES ('p1','a.epub','A','/w','h','2026-08-24','it','done','reflowable','k1')
-  `).run();
-  db.prepare("INSERT INTO project_document (id, project_id, zip_path, spine_order) VALUES ('d1','p1','c1.xhtml',1)").run();
+    VALUES (?, 'a.epub', 'A', '/w', 'h', '2026-08-24', 'it', 'done', 'reflowable', ?)
+  `).run(PROJECT, KEY);
+  db.prepare("INSERT INTO project_document (id, project_id, zip_path, spine_order) VALUES ('d1', ?, 'c1.xhtml', 1)").run(PROJECT);
   db.prepare(`
     INSERT INTO run (id, project_id, phase, started_at, tokens_in, tokens_out)
-    VALUES ('r1','p1','compose','2026-08-24',1000,500)
-  `).run();
+    VALUES (?, ?, 'compose', '2026-08-24', 1000, 500)
+  `).run(RUN, PROJECT);
 
   const unit = db.prepare(`
     INSERT INTO unit (id, project_id, document_id, ordinal, unit_id,
@@ -39,10 +45,10 @@ function seeded(options: SeedOptions = {}) {
   `);
   for (let at = 1; at <= translated; at++) {
     const source = `Text ${at}`;
-    unit.run(`u${at}`, "p1", "d1", at, `c1.xhtml#${at}`, at, at + 1, "translate", source, source);
+    unit.run(`u${at}`, PROJECT, "d1", at, `c1.xhtml#${at}`, at, at + 1, "translate", source, source);
     const outcome = at <= identical ? "identical" : at <= identical + fellBack ? "fell-back" : "translated";
     translation.run(`t${at}`, `u${at}`, outcome === "translated" ? `Testo ${at}` : source,
-      "k1", 1, outcome);
+      KEY, 1, outcome);
   }
 
   const event = db.prepare(`
@@ -57,16 +63,29 @@ function seeded(options: SeedOptions = {}) {
     VALUES (?,?,?,?,?,'extracted','approved')
   `);
   terms.forEach((entry, at) => {
-    term.run(`tm${at}`, "p1", entry.source, entry.target, entry.rule);
+    term.run(`tm${at}`, PROJECT, entry.source, entry.target, entry.rule);
   });
 
   if (compose !== undefined) {
     db.prepare(`
       INSERT INTO project_phase_result (project_id, phase, cache_key, result_json)
-      VALUES ('p1','compose','h',?)
-    `).run(JSON.stringify(compose));
+      VALUES (?, 'compose', 'h', ?)
+    `).run(PROJECT, JSON.stringify(compose));
   }
   return db;
+}
+
+/**
+ * Writes one unit's translation, by the unit id the book knows it by.
+ *
+ * An upsert rather than an update, so a case may rewrite what the seeding
+ * wrote; the outcome is `translated`, the only one a rendering counts under.
+ */
+function putTranslation(db: DatabaseSync, unitId: string, text: string): void {
+  db.prepare(`
+    INSERT OR REPLACE INTO translation (id, unit_id, text, cache_key, attempts, outcome)
+    VALUES ('t-obs-' || ?, (SELECT id FROM unit WHERE project_id = ? AND unit_id = ?), ?, ?, 1, 'translated')
+  `).run(unitId, PROJECT, unitId, text, KEY);
 }
 
 describe("buildReport", () => {
@@ -186,6 +205,45 @@ describe("buildReport", () => {
     );
 
     expect(report.terms.adherence!.respected).toBe(0);
+  });
+
+  it("declares the renderings the run imposed on itself", () => {
+    const db = seeded();
+    db.prepare(`
+      INSERT INTO observed_term (cache_key, source, target, unit_id, occurrences)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(KEY, "Shire", "Contea", "c1.xhtml#1", 12);
+
+    const report = buildReport(db, PROJECT, RUN);
+
+    expect(report.observed.terms).toEqual([
+      { source: "Shire", target: "Contea", unitId: "c1.xhtml#1", occurrences: 12 },
+    ]);
+  });
+
+  it("counts how much of the book agreed before reconciliation", () => {
+    const db = seeded();
+    db.prepare(`
+      INSERT INTO observed_term (cache_key, source, target, unit_id, occurrences)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(KEY, "Shire", "Contea", "c1.xhtml#1", 2);
+    // Two units carry the term; only one renders it as the registry does. The
+    // seeding writes "Text N" sources, so the two units' sources must carry
+    // the term for the count to have something to count.
+    db.prepare(`
+      UPDATE unit SET source_text = 'The Shire.'
+       WHERE project_id = ? AND unit_id IN ('c1.xhtml#1', 'c1.xhtml#2')
+    `).run(PROJECT);
+    putTranslation(db, "c1.xhtml#1", "La Contea è verde.");
+    putTranslation(db, "c1.xhtml#2", "Ritorno alla Terra.");
+
+    expect(buildReport(db, PROJECT, RUN).observed.consistency)
+      .toEqual({ checked: 2, agreed: 1 });
+  });
+
+  it("says nothing when the run recorded no renderings", () => {
+    expect(buildReport(seeded(), PROJECT, RUN).observed)
+      .toEqual({ terms: [], consistency: null });
   });
 
   it("carries codes, never sentences", () => {

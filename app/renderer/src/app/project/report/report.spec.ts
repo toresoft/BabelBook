@@ -17,6 +17,7 @@ const base: Report = {
   layout: { book: "reflowable", prePaginated: 0 },
   overlaysRemoved: { overlays: 0, audio: 0 },
   terms: { active: 0, adherence: null },
+  observed: { terms: [], consistency: null },
   cost: { tokensIn: 1000, tokensOut: 500, amount: null },
   outputPath: "/w/projects/p1/output/a.it.epub",
 };

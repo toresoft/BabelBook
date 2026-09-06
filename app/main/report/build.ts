@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { TranslationUnit } from "../../../core/epub/index.ts";
 import type { TermEntry } from "../../../core/glossary/index.ts";
 import { measureAdherence } from "../../../core/translate/terms.ts";
-import type { Adherence, Report, ReportLine } from "../../shared/dto.ts";
+import type { Adherence, ObservedLine, ObservedSummary, Report, ReportLine } from "../../shared/dto.ts";
 import type { ComposeResult } from "../compose.ts";
 
 export type { Report, ReportLine } from "../../shared/dto.ts";
@@ -104,6 +104,52 @@ function adherenceOf(db: DatabaseSync, projectId: string, cacheKey: string): {
 }
 
 /**
+ * What the run decided for itself, and how much of the book followed.
+ *
+ * `measureAdherence` answers the other half of this question — how far the
+ * translation followed terminology a person wrote down — and cannot see a name
+ * a model invented in chapter one and forgot by chapter forty. This is that
+ * half, and without it the mechanism that fixes the problem would have no
+ * instrument that can see it.
+ */
+function observedOf(
+  db: DatabaseSync, projectId: string, cacheKey: string,
+): ObservedSummary {
+  const terms = db.prepare(`
+    SELECT source, target, unit_id AS unitId, occurrences
+      FROM observed_term
+     WHERE cache_key = ?
+     ORDER BY occurrences DESC, source ASC
+  `).all(cacheKey) as unknown as ObservedLine[];
+
+  if (terms.length === 0) return { terms: [], consistency: null };
+
+  // The same tables and columns as `adherenceOf`, a few lines above, with one
+  // deliberate difference: fallbacks are excluded. A unit that fell back to the
+  // source did not render the term in any way, and counting it as disagreement
+  // would measure the translation's failure rather than its consistency.
+  const pairs = db.prepare(`
+    SELECT u.source_text, t.text
+      FROM unit u JOIN translation t ON t.unit_id = u.id
+     WHERE u.project_id = ? AND t.cache_key = ? AND t.outcome != 'fell-back'
+  `).all(projectId, cacheKey) as unknown as Array<{
+    source_text: string; text: string;
+  }>;
+
+  let checked = 0;
+  let agreed = 0;
+  for (const pair of pairs) {
+    for (const term of terms) {
+      if (!pair.source_text.includes(term.source)) continue;
+      checked++;
+      if (pair.text.includes(term.target)) agreed++;
+    }
+  }
+
+  return { terms, consistency: { checked, agreed } };
+}
+
+/**
  * What happened to a book, as codes rather than as sentences.
  *
  * The interface composes the phrases from its catalogue, in the reader's
@@ -177,6 +223,7 @@ export function buildReport(db: DatabaseSync, projectId: string, runId: string):
     layout: { book: project.layout ?? "reflowable", prePaginated: Number(prePaginated.n) },
     overlaysRemoved: compose?.overlaysRemoved ?? { overlays: 0, audio: 0 },
     terms: adherenceOf(db, projectId, cacheKey),
+    observed: observedOf(db, projectId, cacheKey),
     cost: {
       tokensIn: Number(run?.tokens_in ?? 0),
       tokensOut: Number(run?.tokens_out ?? 0),

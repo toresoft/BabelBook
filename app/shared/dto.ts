@@ -244,6 +244,27 @@ export interface Adherence {
   violations: Array<{ unitId: string; term: string; rule: TermRule }>;
 }
 
+export interface ObservedLine {
+  source: string;
+  target: string;
+  /** The unit whose translation first declared it. */
+  unitId: string;
+  occurrences: number;
+}
+
+export interface ObservedSummary {
+  terms: ObservedLine[];
+  /**
+   * How much of the book agreed with the registry before reconciliation.
+   *
+   * Measured before, because after it is ~100% by construction. It is the one
+   * number that says how big the problem was — and the only way to know
+   * whether the mechanism is worth what it costs. `null` when the run recorded
+   * nothing, which is not zero agreement but no question asked.
+   */
+  consistency: { checked: number; agreed: number } | null;
+}
+
 /** One kind of thing that happened during a run, counted. */
 export interface ReportLine {
   code: string;
@@ -278,6 +299,7 @@ export interface Report {
   layout: { book: string; prePaginated: number };
   overlaysRemoved: { overlays: number; audio: number };
   terms: { active: number; adherence: Adherence | null };
+  observed: ObservedSummary;
   cost: { tokensIn: number; tokensOut: number; amount: number | null };
   outputPath: string | null;
 }
