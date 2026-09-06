@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPayload, buildSystem, parseResponse } from "../translate/wire.ts";
+import { buildPayload, buildSystem, parseResponse, preamble } from "../translate/wire.ts";
 import type { ChunkContext } from "../translate/types.ts";
 import type { TranslationUnit } from "../epub/index.ts";
 
@@ -204,5 +204,33 @@ describe("parseResponse", () => {
     expect(parsed.lines).toEqual([
       { unitId: "c1.xhtml#1", text: "" }, { unitId: "c1.xhtml#2", text: "Due" },
     ]);
+  });
+});
+
+describe("preamble", () => {
+  it("marks an observed rendering as already used, not as a rule", () => {
+    const request = {
+      units: [unit(1, "The Shire is green.")],
+      context,
+      terms: [{
+        source: "Shire", target: "Contea",
+        rule: "prefer" as const, origin: "observed" as const,
+      }],
+    };
+    const lines = preamble(request);
+    expect(lines).toContain('- Shire: rendered as "Contea" elsewhere in this book');
+    expect(lines.join("\n")).not.toContain("(prefer)");
+  });
+
+  it("still states an approved preference as a rule", () => {
+    const request = {
+      units: [unit(1, "The Shire is green.")],
+      context,
+      terms: [{
+        source: "Shire", target: "Contea",
+        rule: "prefer" as const, origin: "glossary" as const,
+      }],
+    };
+    expect(preamble(request)).toContain('- Shire: render as "Contea" (prefer)');
   });
 });

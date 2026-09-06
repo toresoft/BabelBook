@@ -38,6 +38,15 @@ export function preamble(request: TranslationRequest): string[] {
   if (terms.length > 0) {
     lines.push("", "Terminology:");
     for (const term of terms) {
+      // An observed rendering is not a rule and must not read like one. It is
+      // what this book already did somewhere else, offered so the rest of it
+      // can agree rather than invent a second answer — and a model that reads
+      // it as an instruction will follow it where the sentence pushes the
+      // other way, which is the one place it should not.
+      if (term.origin === "observed") {
+        lines.push(`- ${term.source}: rendered as "${term.target}" elsewhere in this book`);
+        continue;
+      }
       lines.push(term.rule === "dnt"
         ? `- ${term.source}: leave untranslated (dnt)${term.note === undefined ? "" : ` — ${term.note}`}`
         : `- ${term.source}: render as "${term.target}" (${term.rule})`
