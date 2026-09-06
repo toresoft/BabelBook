@@ -76,11 +76,19 @@ export const CODE_INDEX_VERSION = 2;
  * on every phrase, the batches are short enough to finish answering, and a
  * batch that comes back unreadable or short says so.
  *
+ * 5: version 4 asked for a verdict per phrase and read only one spelling of
+ * it. Twelve sifting batches of thirteen came back with the envelope right and
+ * not one line matching a phrase; the thirteenth matched all hundred and
+ * twenty. The reading now takes off the bullet, the number and the bracket a
+ * model puts in front of a line, and falls back to position when the answer
+ * rules on everything and names nothing — and says on the record what it
+ * actually received when a batch still comes back unrecognised.
+ *
  * Like `CODE_INDEX_VERSION`, it does NOT go into `cacheKey`: a translation was
  * not produced by this question, and correcting this question must not throw
  * the translation away.
  */
-export const CANDIDATES_VERSION = 4;
+export const CANDIDATES_VERSION = 5;
 
 export interface CacheKeyInput {
   /**

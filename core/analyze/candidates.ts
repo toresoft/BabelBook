@@ -182,6 +182,13 @@ function buildDecidePrompt(
   ].join("\n");
 }
 
+/** A line of what came back, for a log that has to say what went wrong. */
+function sample(answer: string): string {
+  const body = answer.split(/\r?\n/).map((line) => line.trim())
+    .filter((line) => line !== "" && !/^(VERDICTS\s+\d+|END)$/i.test(line));
+  return body.slice(0, 2).join(" ⏎ ").slice(0, 160);
+}
+
 function describing(input: ExtractInput): string[] {
   return input.description === undefined || input.description === ""
     ? []
@@ -196,6 +203,49 @@ interface Verdicts {
 }
 
 /**
+ * One line of an answer, read for what it says rather than for how it says it.
+ *
+ * The strict reading — `[phrase] keep`, and nothing else counts — was measured
+ * on a real book: twelve sifting batches of thirteen came back with the
+ * envelope right and **not one line matching a phrase**, while the thirteenth
+ * matched all hundred and twenty. The model can follow the format and does not
+ * always, and a contract that asks a model to echo a hundred and twenty
+ * arbitrary strings exactly will always have a spelling it did not think of.
+ *
+ * So the furniture a model puts in front of a line — a bullet, a number, a
+ * bracket — is taken off before the line is read, and the verdict is the word,
+ * wherever it sits.
+ */
+function readVerdict(line: string): { name: string | null; keep: boolean } {
+  const bare = line
+    .replace(/^[-*•>]+\s*/, "")
+    .replace(/^\d+[.)]\s*/, "")
+    .trim();
+
+  const bracketed = /^\[([^\]]+)\]\s*(.*)$/.exec(bare);
+  if (bracketed !== null) {
+    return { name: bracketed[1]!.trim(), keep: /\bkeep\b/i.test(bracketed[2]!) };
+  }
+
+  // No brackets: the verdict is the last word, and the name is what precedes
+  // it once a separator has been taken off.
+  const split = /^(.*?)[\s:—–-]*\b(keep|no)\b\s*$/i.exec(bare);
+  if (split === null) return { name: bare === "" ? null : bare, keep: false };
+
+  const name = split[1]!.trim();
+  return { name: name === "" ? null : name, keep: /^keep$/i.test(split[2]!) };
+}
+
+interface Verdicts {
+  /** The phrases ruled worth deciding. */
+  kept: string[];
+  /** Every phrase that got a verdict at all, right or wrong. */
+  answered: Set<string>;
+  /** How the lines were attributed, for the caller to put on the record. */
+  read: "by name" | "by position";
+}
+
+/**
  * A ruling on each phrase the batch asked about, or nothing.
  *
  * The question used to be "list the ones you keep", and a list is the one
@@ -206,36 +256,61 @@ interface Verdicts {
  * second — was thrown away by a silence nobody could see. Asking for a verdict
  * per phrase costs a line each and makes that silence impossible to write.
  *
- * What arrives is still read leniently, in the spirit `validate.ts` states:
- * each level stops what it catches and keeps everything else. A phrase that
- * was not ruled on is not a `no`, it is an unanswered question, and the caller
- * is told how many there were rather than left to assume none.
+ * Attribution is by name and falls back to position, and the fallback is the
+ * lesson of the run after that one. `validate.ts` refuses positions for the
+ * translation, and is right to: a chunk shifted by one reads like a good
+ * translation and puts every sentence in the wrong place. Here the stakes are
+ * the opposite way round — a verdict is one bit, a shifted answer proposes a
+ * term the user reads in a review screen, and the alternative on the table was
+ * throwing away a hundred and twenty considered answers because the model
+ * numbered its lines. So position is used only when the answer has exactly one
+ * line per phrase asked, which is the same count check that catches truncation.
+ *
+ * What arrives is read leniently in the spirit `validate.ts` does state: each
+ * level stops what it catches and keeps everything else. A phrase that was not
+ * ruled on is not a `no`, it is an unanswered question, and the caller is told
+ * how many there were rather than left to assume none.
  */
 function parseVerdicts(raw: string, asked: string[]): Verdicts | null {
   const lines = raw.split(/\r?\n/).map((line) => line.trim());
-  const start = lines.findIndex((line) => /^VERDICTS\s+\d+$/.test(line));
+  const start = lines.findIndex((line) => /^VERDICTS\s+\d+$/i.test(line));
   const end = lines.indexOf("END");
   if (start === -1 || end === -1 || end < start) return null;
+
+  const body = lines.slice(start + 1, end).filter((line) => line !== "");
+  const readings = body.map(readVerdict);
 
   const wanted = new Map(asked.map((phrase) => [phrase.toLowerCase(), phrase]));
   const kept: string[] = [];
   const answered = new Set<string>();
 
-  for (const line of lines.slice(start + 1, end)) {
-    if (line === "") continue;
-    const matched = VERDICT_LINE.exec(line);
-    if (matched === null) continue;
-
+  for (const reading of readings) {
     // A phrase nobody asked about is not a verdict, it is an invention: the
     // list the question was drawn from is the list an answer has to be in.
-    const phrase = wanted.get(matched[1]!.trim().toLowerCase());
+    const phrase = reading.name === null
+      ? undefined
+      : wanted.get(reading.name.toLowerCase());
     if (phrase === undefined) continue;
 
     answered.add(phrase);
-    if (/^keep\b/i.test(matched[2]!.trim()) && !kept.includes(phrase)) kept.push(phrase);
+    if (reading.keep && !kept.includes(phrase)) kept.push(phrase);
   }
 
-  return { kept, answered };
+  if (answered.size > 0 || readings.length !== asked.length) {
+    return { kept, answered, read: "by name" };
+  }
+
+  // Nothing was recognised and the answer is exactly as long as the question:
+  // the model ruled on every phrase and named none of them the way we asked.
+  const byPosition = new Set<string>();
+  const keptByPosition: string[] = [];
+  readings.forEach((reading, at) => {
+    const phrase = asked[at]!;
+    byPosition.add(phrase);
+    if (reading.keep) keptByPosition.push(phrase);
+  });
+
+  return { kept: keptByPosition, answered: byPosition, read: "by position" };
 }
 
 /**
@@ -388,25 +463,46 @@ export async function extractCandidates(input: ExtractInput): Promise<CandidateR
 
     const parsed = parseVerdicts(answer, asked);
 
-    // Both of these used to be one silent `continue`, and on a real book that
-    // is where three quarters of the vocabulary went. They are counted and
-    // said out loud: a phrase nobody ruled on was not rejected, it was lost.
+    // These used to be one silent `continue`, and on a real book that is where
+    // three quarters of the vocabulary went. They are counted and said out
+    // loud: a phrase nobody ruled on was not rejected, it was lost.
     if (parsed === null) {
       log.record({
         level: "warn",
         code: "sift-unreadable",
-        detail: { batch: at, of: siftBatches.length, phrases: asked.length },
+        detail: { batch: at, of: siftBatches.length, phrases: asked.length, saw: sample(answer) },
       });
       continue;
     }
     sifted++;
+
+    if (parsed.read === "by position") {
+      // Not a failure and not silent either: the answer ruled on everything
+      // and named nothing, and which phrase each verdict landed on is a fact
+      // about the run worth being able to read back.
+      log.record({
+        level: "info",
+        code: "sift-read-by-position",
+        detail: { batch: at, of: siftBatches.length, phrases: asked.length, saw: sample(answer) },
+      });
+    }
 
     const unanswered = asked.length - parsed.answered.size;
     if (unanswered > 0) {
       log.record({
         level: "warn",
         code: "sift-incomplete",
-        detail: { batch: at, of: siftBatches.length, phrases: asked.length, unanswered },
+        detail: {
+          batch: at,
+          of: siftBatches.length,
+          phrases: asked.length,
+          unanswered,
+          read: parsed.read,
+          // The run where every line went unmatched could not be diagnosed
+          // from a count: what the model actually wrote was the one thing the
+          // log did not hold. A line of it is enough to see the shape.
+          saw: sample(answer),
+        },
       });
     }
 

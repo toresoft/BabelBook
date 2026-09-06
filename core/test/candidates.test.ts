@@ -180,6 +180,57 @@ describe("extractCandidates", () => {
     expect(logged.filter((entry) => entry.code === "sift-unreadable")).not.toHaveLength(0);
   });
 
+  /**
+   * Production break: twelve sifting batches of thirteen came back with the
+   * envelope right and not one line matching a phrase, while the thirteenth
+   * matched all hundred and twenty. A contract that asks a model to echo a
+   * hundred and twenty arbitrary strings exactly will always have a spelling
+   * nobody thought of.
+   */
+  it("reads a verdict through the furniture a model puts in front of it", async () => {
+    const messy = `VERDICTS 2
+1. [Rivendell] — keep
+- dwarf: no
+END`;
+    const backend = asked(messy, answer);
+    await extractCandidates({ units, backend, sourceLanguage: "en", targetLanguage: "it" });
+
+    expect(backend.prompts[1]).toContain("TERM Rivendell");
+    expect(backend.prompts[1]).not.toContain("TERM dwarf");
+  });
+
+  /**
+   * The alternative on the table was throwing away a hundred and twenty
+   * considered answers because the model numbered its lines instead of naming
+   * them. Position is trusted only when the answer is exactly as long as the
+   * question, which is the same count check that catches truncation.
+   */
+  it("falls back to position when the answer rules on everything and names nothing", async () => {
+    const logged: Array<{ code: string; detail?: Record<string, unknown> }> = [];
+    const backend = asked(`VERDICTS 2\n[1] no\n[2] keep\nEND`, answer);
+    await extractCandidates({
+      units, backend, sourceLanguage: "en", targetLanguage: "it",
+      siftMaxPhrases: 2, log: { record: (entry) => logged.push(entry) },
+    });
+
+    expect(logged.some((entry) => entry.code === "sift-read-by-position")).toBe(true);
+    // Nothing went unanswered: two phrases asked, two ruled on.
+    expect(logged.some((entry) => entry.code === "sift-incomplete")).toBe(false);
+    expect(backend.prompts.some((prompt) => prompt.includes("TERM "))).toBe(true);
+  });
+
+  it("puts what the model actually wrote on the record when nothing matches", async () => {
+    const logged: Array<{ code: string; detail?: Record<string, unknown> }> = [];
+    await extractCandidates({
+      units, sourceLanguage: "en", targetLanguage: "it",
+      backend: asked(`VERDICTS 1\n[Numenor] keep\nEND`, answer),
+      log: { record: (entry) => logged.push(entry) },
+    });
+
+    const incomplete = logged.find((entry) => entry.code === "sift-incomplete")!;
+    expect(String(incomplete.detail!.saw)).toContain("Numenor");
+  });
+
   it("shows three passages per term, from parts of the book that are far apart", async () => {
     const backend = asked(`VERDICTS 1\n[Rivendell] keep\nEND`, answer);
     await extractCandidates({ units, backend, sourceLanguage: "en", targetLanguage: "it" });
