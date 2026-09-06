@@ -107,7 +107,7 @@ describe("an answer without the header", () => {
   /** Neither a header nor a marker is an answer nothing can be read out of. */
   it("is no structure at all when there is no marker either", () => {
     expect(parseResponse("Uno e Due, ecco.")).toEqual({
-      declared: null, lines: [], terminated: false,
+      declared: null, lines: [], terminated: false, names: [],
     });
   });
 
@@ -176,6 +176,7 @@ describe("parseResponse", () => {
     expect(parseResponse("UNITS 2\n[u:c1.xhtml#1]\nUno\n[u:c1.xhtml#2]\nDue\nEND")).toEqual({
       declared: 2,
       terminated: true,
+      names: [],
       lines: [{ unitId: "c1.xhtml#1", text: "Uno" }, { unitId: "c1.xhtml#2", text: "Due" }],
     });
   });
@@ -195,7 +196,7 @@ describe("parseResponse", () => {
   });
 
   it("says nothing was declared when there is no header", () => {
-    expect(parseResponse("Uno e Due")).toEqual({ declared: null, lines: [], terminated: false });
+    expect(parseResponse("Uno e Due")).toEqual({ declared: null, lines: [], terminated: false, names: [] });
   });
 
   it("keeps an empty translation as empty rather than dropping the unit", () => {

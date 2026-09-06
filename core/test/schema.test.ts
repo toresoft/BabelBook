@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildSchemaPayload, parseSchemaResponse, TRANSLATION_SCHEMA } from "../translate/schema.ts";
+import { parseResponse } from "../translate/wire.ts";
 import { buildSchemaSystem } from "../translate/instructions.ts";
 import type { ChunkContext } from "../translate/types.ts";
 import type { TranslationUnit } from "../epub/index.ts";
@@ -70,12 +71,13 @@ describe("parseSchemaResponse", () => {
       declared: 2,
       lines: [{ unitId: "c1.xhtml#1", text: "Uno" }, { unitId: "c1.xhtml#2", text: "Due" }],
       terminated: true,
+      names: [],
     });
   });
 
   /** Level 1 catches it, exactly as it catches prose where a block was asked for. */
   it("answers with no structure when the JSON is broken or the wrong shape", () => {
-    const none = { declared: null, lines: [], terminated: false };
+    const none = { declared: null, lines: [], terminated: false, names: [] };
     expect(parseSchemaResponse("{ not json")).toEqual(none);
     expect(parseSchemaResponse(JSON.stringify({ translations: [] }))).toEqual(none);
     expect(parseSchemaResponse(JSON.stringify({ units: "no" }))).toEqual(none);
@@ -89,5 +91,51 @@ describe("parseSchemaResponse", () => {
 
     expect(parsed.lines).toEqual([{ unitId: "c1.xhtml#1", text: "Uno" }]);
     expect(parsed.declared).toBe(1);
+  });
+});
+
+describe("TRANSLATION_SCHEMA", () => {
+  it("offers names as an optional sibling of units", () => {
+    expect(TRANSLATION_SCHEMA.required).toEqual(["units"]);
+    expect(TRANSLATION_SCHEMA.properties).toHaveProperty("names");
+  });
+});
+
+describe("parseSchemaResponse", () => {
+  it("reads the declared renderings", () => {
+    const parsed = parseSchemaResponse(JSON.stringify({
+      units: [{ id: "c1#1", text: "La Contea è verde." }],
+      names: [{ source: "Shire", target: "Contea" }],
+    }));
+    expect(parsed.names).toEqual([{ source: "Shire", target: "Contea" }]);
+  });
+
+  it("reports no names when the answer declares none", () => {
+    const parsed = parseSchemaResponse(JSON.stringify({
+      units: [{ id: "c1#1", text: "La Contea è verde." }],
+    }));
+    expect(parsed.names).toEqual([]);
+  });
+
+  it("drops an entry that is not two strings", () => {
+    const parsed = parseSchemaResponse(JSON.stringify({
+      units: [{ id: "c1#1", text: "x" }],
+      names: [{ source: "Shire" }, { source: "Bree", target: "Brea" }, "Gondor"],
+    }));
+    expect(parsed.names).toEqual([{ source: "Bree", target: "Brea" }]);
+  });
+
+  it("survives names that is not an array", () => {
+    const parsed = parseSchemaResponse(JSON.stringify({
+      units: [{ id: "c1#1", text: "x" }], names: "Contea",
+    }));
+    expect(parsed.names).toEqual([]);
+  });
+});
+
+describe("parseResponse", () => {
+  it("declares no names: the marker contract does not ask for them", () => {
+    const parsed = parseResponse("UNITS 1\n[u:c1#1]\nLa Contea è verde.\nEND");
+    expect(parsed.names).toEqual([]);
   });
 });

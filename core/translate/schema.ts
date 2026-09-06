@@ -1,4 +1,5 @@
 import { languageName } from "./instructions.ts";
+import type { Declaration } from "./observed.ts";
 import type { ParsedResponse, TranslationRequest } from "./types.ts";
 import { preamble, unitLines } from "./wire.ts";
 
@@ -28,6 +29,21 @@ export const TRANSLATION_SCHEMA = {
           text: { type: "string", description: "The translation." },
         },
         required: ["id", "text"],
+        additionalProperties: false,
+      },
+    },
+    names: {
+      type: "array",
+      description:
+        "Recurring proper names this answer rendered: the source form and the"
+        + " rendering you chose. Only names that recur; omit the array otherwise.",
+      items: {
+        type: "object",
+        properties: {
+          source: { type: "string", description: "The name as it appears in the source." },
+          target: { type: "string", description: "The rendering used in the translation." },
+        },
+        required: ["source", "target"],
         additionalProperties: false,
       },
     },
@@ -66,6 +82,14 @@ function entry(value: unknown): { unitId: string; text: string } | null {
     : null;
 }
 
+function declaration(value: unknown): Declaration | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { source, target } = value as { source?: unknown; target?: unknown };
+  return typeof source === "string" && typeof target === "string"
+    ? { source, target }
+    : null;
+}
+
 /**
  * The answer, read into the shape the text parser produces.
  *
@@ -85,12 +109,17 @@ export function parseSchemaResponse(raw: string): ParsedResponse {
   try {
     parsed = JSON.parse(raw);
   } catch {
-    return { declared: null, lines: [], terminated: false };
+    return { declared: null, lines: [], terminated: false, names: [] };
   }
 
   const units = (parsed as { units?: unknown })?.units;
-  if (!Array.isArray(units)) return { declared: null, lines: [], terminated: false };
+  if (!Array.isArray(units)) return { declared: null, lines: [], terminated: false, names: [] };
+
+  const declared = (parsed as { names?: unknown })?.names;
+  const names = Array.isArray(declared)
+    ? declared.map(declaration).filter((name) => name !== null)
+    : [];
 
   const lines = units.map(entry).filter((line) => line !== null);
-  return { declared: lines.length, lines, terminated: true };
+  return { declared: lines.length, lines, terminated: true, names };
 }

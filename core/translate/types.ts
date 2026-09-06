@@ -1,5 +1,6 @@
 import type { TermEntry } from "../glossary/index.ts";
 import type { TranslationUnit } from "../epub/index.ts";
+import type { Declaration } from "./observed.ts";
 
 export interface ChunkContext {
   sourceLanguage: string;
@@ -42,4 +43,13 @@ export interface ParsedResponse {
   declared: number | null;
   lines: ParsedLine[];
   terminated: boolean;
+  /**
+   * The renderings the answer declared for recurring names.
+   *
+   * Always present and empty under the marker contract, which is not asked for
+   * them: one shape for two contracts, as `declared` already is. The words that
+   * ask for a format are the scarcest thing in that prompt, and a second
+   * channel would be spent there rather than on the translation.
+   */
+  names: Declaration[];
 }

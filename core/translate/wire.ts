@@ -109,7 +109,7 @@ export function parseResponse(raw: string): ParsedResponse {
   // a count — and discarding that answer whole costs three paid attempts and
   // a chapter of the book, which is what it cost before this line existed.
   const first = lines.findIndex((line) => MARKER.test(line.trim()));
-  if (header === -1 && first === -1) return { declared: null, lines: [], terminated: false };
+  if (header === -1 && first === -1) return { declared: null, lines: [], terminated: false, names: [] };
 
   const start = header === -1 ? first - 1 : header;
   const end = lines.findIndex((line, at) => at > start && line.trim() === TERMINATOR);
@@ -142,5 +142,5 @@ export function parseResponse(raw: string): ParsedResponse {
     ? parsed.length
     : Number(HEADER.exec(lines[header]!.trim())![1]);
 
-  return { declared, lines: parsed, terminated: end !== -1 };
+  return { declared, lines: parsed, terminated: end !== -1, names: [] };
 }
