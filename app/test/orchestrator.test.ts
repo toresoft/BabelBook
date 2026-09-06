@@ -51,8 +51,8 @@ const repeating = (): TranslationUnit[] =>
 
 function scriptedBackend(): FakeBackend {
   return new FakeBackend((call) => {
-    if (call.prompt.includes("KEEP <count>")) {
-      return { text: "KEEP 0\nEND", tokensIn: 10, tokensOut: 5, reasoningTokens: 0, finishReason: "stop" };
+    if (call.prompt.includes("VERDICTS")) {
+      return { text: "VERDICTS 0\nEND", tokensIn: 10, tokensOut: 5, reasoningTokens: 0, finishReason: "stop" };
     }
     if (call.prompt.includes("TERMS")) {
       return { text: "TERMS 0\nEND", tokensIn: 10, tokensOut: 5, reasoningTokens: 0, finishReason: "stop" };
@@ -139,7 +139,7 @@ describe("runProject", () => {
     expect(seen).toContainEqual({ type: "gate", gate: "terms" });
     expect(seen).toContainEqual({ type: "transition", event: "TERMS_READY" });
     expect(backend.prompts).toHaveLength(1);
-    expect(backend.prompts[0]).toContain("KEEP");
+    expect(backend.prompts[0]).toContain("VERDICTS");
     expect((await store.translations("k1")).size).toBe(0);
   });
 
@@ -147,8 +147,8 @@ describe("runProject", () => {
   it("persists a non-empty candidate report as pending before the manual terms gate", async () => {
     const store = new FakeStore(repeating());
     const backend = new FakeBackend((call) => ({
-      text: call.prompt.includes("KEEP <count>")
-        ? "KEEP 1\n[k:Rivendell]\nEND"
+      text: call.prompt.includes("VERDICTS")
+        ? "VERDICTS 1\n[Rivendell] keep\nEND"
         : "TERMS 1\n[t:Rivendell] rule=dnt note=proper name\nOPEN 0\nEND",
       tokensIn: 10,
       tokensOut: 5,
@@ -334,7 +334,7 @@ describe("runProject", () => {
       call: (input) => {
         if (!input.prompt.includes("#CODEINDEX")) {
           return Promise.resolve({
-            text: input.prompt.includes("KEEP <count>") ? "KEEP 0\nEND" : "TERMS 0\nEND",
+            text: input.prompt.includes("VERDICTS") ? "VERDICTS 0\nEND" : "TERMS 0\nEND",
             tokensIn: 1, tokensOut: 1, reasoningTokens: 0, finishReason: "stop",
           });
         }
@@ -387,8 +387,8 @@ describe("runProject", () => {
     db.prepare("INSERT INTO run (id, project_id, phase, started_at) VALUES ('r1','p1','run','2026-08-24')").run();
     const store = new SqliteProjectStore(db, "p1", "r1");
     const backend = new FakeBackend((call) => {
-      if (call.prompt.includes("KEEP <count>")) {
-        return { text: "KEEP 0\nEND", tokensIn: 1, tokensOut: 1, reasoningTokens: 0, finishReason: "stop" };
+      if (call.prompt.includes("VERDICTS")) {
+        return { text: "VERDICTS 0\nEND", tokensIn: 1, tokensOut: 1, reasoningTokens: 0, finishReason: "stop" };
       }
       if (call.prompt.includes("TERMS")) {
         return { text: "TERMS 0\nEND", tokensIn: 1, tokensOut: 1, reasoningTokens: 0, finishReason: "stop" };
@@ -454,8 +454,8 @@ describe("runProject", () => {
   it("declares a fallback as a degradation and returns an incomplete summary", async () => {
     const store = new FakeStore([unit(1)]);
     const backend = new FakeBackend((call) => {
-      if (call.prompt.includes("KEEP <count>")) {
-        return { text: "KEEP 0\nEND", tokensIn: 1, tokensOut: 1, reasoningTokens: 0, finishReason: "stop" };
+      if (call.prompt.includes("VERDICTS")) {
+        return { text: "VERDICTS 0\nEND", tokensIn: 1, tokensOut: 1, reasoningTokens: 0, finishReason: "stop" };
       }
       if (call.prompt.includes("TERMS")) {
         return { text: "TERMS 0\nEND", tokensIn: 1, tokensOut: 1, reasoningTokens: 0, finishReason: "stop" };

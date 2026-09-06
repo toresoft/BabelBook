@@ -127,20 +127,26 @@ function verdictAnswer(header: RegExpExecArray): Response {
 }
 
 /**
- * Keeps the counted phrases that look like names.
+ * Rules on every counted phrase, keeping the ones that look like names.
  *
- * The sifting question is a list to strike out, so a fake that keeps nothing
- * makes the terms gate a screen that never asks anything — the failure the
- * answer below was written to avoid, one stage earlier.
+ * A fake that kept nothing would make the terms gate a screen that never asks
+ * anything — the failure the answer below was written to avoid, one stage
+ * earlier.
  */
 function keepAnswer(prompt: string): Response {
   const listed = prompt.split(/\r?\n/)
     .flatMap((line) => /^- (.+) \(\d+\)$/.exec(line.trim())?.[1] ?? []);
-  const found = listed.filter((phrase) => /^[A-Z][a-z]{2,}$/.test(phrase)).slice(0, 2);
+  const kept = listed.filter((phrase) => /^[A-Z][a-z]{2,}$/.test(phrase)).slice(0, 2);
 
+  // A verdict for each, which is what the question asks: a fake that answered
+  // only about the ones it liked would pass a contract nobody else can.
   return {
-    text: [`KEEP ${found.length}`, ...found.map((phrase) => `[k:${phrase}]`), "END"].join("\n"),
-    ids: found,
+    text: [
+      `VERDICTS ${listed.length}`,
+      ...listed.map((phrase) => `[${phrase}] ${kept.includes(phrase) ? "keep" : "no"}`),
+      "END",
+    ].join("\n"),
+    ids: kept,
     kind: "terms",
   };
 }
@@ -183,7 +189,7 @@ function respond(prompt: string): Response {
 
   // Term extraction, in two questions: the instruction block of each names its
   // own format verbatim.
-  if (prompt.includes("KEEP <count>")) return keepAnswer(prompt);
+  if (prompt.includes("VERDICTS")) return keepAnswer(prompt);
   if (prompt.includes("TERMS <count>")) return termAnswer(prompt);
 
   const unitsAt = lines.findIndex((line) => /^UNITS\s+\d+$/.test(line.trim()));

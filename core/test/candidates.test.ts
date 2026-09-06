@@ -14,9 +14,9 @@ const units: TranslationUnit[] = Array.from({ length: 60 }, (_, i) => {
   };
 });
 
-const keep = `KEEP 2
-[k:Rivendell]
-[k:dwarf]
+const keep = `VERDICTS 2
+[Rivendell] keep
+[dwarf] keep
 END`;
 
 const answer = `TERMS 2
@@ -27,11 +27,11 @@ END`;
 const said = (text: string): LlmResult =>
   ({ text, tokensIn: 0, tokensOut: 0, reasoningTokens: 0, finishReason: "stop" });
 
-/** The phrases are sifted first and the survivors decided after: two questions, two answers. */
+/** The phrases are ruled on first and the survivors decided after: two questions, two answers. */
 const asked = (sift: string, ...decide: string[]): FakeBackend => {
   const left = [...decide];
   return new FakeBackend((call: LlmCall) =>
-    said(call.prompt.includes("KEEP <count>") ? sift : (left.shift() ?? decide.at(-1)!)));
+    said(call.prompt.includes("VERDICTS") ? sift : (left.shift() ?? decide.at(-1)!)));
 };
 
 describe("extractCandidates", () => {
@@ -54,7 +54,7 @@ describe("extractCandidates", () => {
   });
 
   it("proposes a term once, however many times it was kept", async () => {
-    const twice = `KEEP 3\n[k:Rivendell]\n[k:dwarf]\n[k:Rivendell]\nEND`;
+    const twice = `VERDICTS 3\n[Rivendell] keep\n[dwarf] keep\n[Rivendell] keep\nEND`;
     const report = await extractCandidates({
       units, backend: asked(twice, answer), sourceLanguage: "en", targetLanguage: "it",
     });
@@ -92,7 +92,7 @@ describe("extractCandidates", () => {
    * in.
    */
   it("will not carry a phrase the count never saw", async () => {
-    const backend = asked(`KEEP 2\n[k:Rivendell]\n[k:Numenor]\nEND`, answer);
+    const backend = asked(`VERDICTS 2\n[Rivendell] keep\n[Numenor] keep\nEND`, answer);
     await extractCandidates({ units, backend, sourceLanguage: "en", targetLanguage: "it" });
 
     expect(backend.prompts[1]).toContain("TERM Rivendell");
@@ -132,12 +132,56 @@ describe("extractCandidates", () => {
     await extractCandidates({ units, backend, sourceLanguage: "en", targetLanguage: "it" });
 
     const sift = backend.prompts[0]!;
-    expect(sift).toContain("rendering it two different ways would damage the book");
+    expect(sift).toContain("rendering the phrase two different ways would");
     expect(sift).toContain("A word can be perfectly common and still qualify");
   });
 
+  /**
+   * Production break: three sifting batches of four contributed nothing to a
+   * real book, and `elk` — twenty-second of the second batch — was dropped by
+   * a silence indistinguishable from a considered "none of these".
+   */
+  it("asks for a verdict on every phrase, so an empty answer cannot be written", async () => {
+    const backend = asked(keep, answer);
+    await extractCandidates({ units, backend, sourceLanguage: "en", targetLanguage: "it" });
+
+    const sift = backend.prompts[0]!;
+    expect(sift).toMatch(/Rule on every one of the \d+ phrases/);
+    expect(sift).toMatch(/VERDICTS \d+/);
+  });
+
+  it("a phrase ruled no is not carried, whatever else the answer says", async () => {
+    const backend = asked(`VERDICTS 2\n[Rivendell] keep\n[dwarf] no\nEND`, answer);
+    await extractCandidates({ units, backend, sourceLanguage: "en", targetLanguage: "it" });
+
+    expect(backend.prompts[1]).toContain("TERM Rivendell");
+    expect(backend.prompts[1]).not.toContain("TERM dwarf");
+  });
+
+  it("says how many phrases went unruled instead of taking silence for a no", async () => {
+    const logged: Array<{ code: string; detail?: unknown }> = [];
+    await extractCandidates({
+      units, backend: asked(keep, answer), sourceLanguage: "en", targetLanguage: "it",
+      log: { record: (entry) => logged.push(entry) },
+    });
+
+    const incomplete = logged.find((entry) => entry.code === "sift-incomplete")!;
+    expect(incomplete).toBeDefined();
+    expect(incomplete.detail).toMatchObject({ unanswered: expect.any(Number) });
+  });
+
+  it("says a batch was unreadable rather than passing over it", async () => {
+    const logged: Array<{ code: string }> = [];
+    await extractCandidates({
+      units, backend: asked("no idea, sorry", answer), sourceLanguage: "en", targetLanguage: "it",
+      log: { record: (entry) => logged.push(entry) },
+    });
+
+    expect(logged.filter((entry) => entry.code === "sift-unreadable")).not.toHaveLength(0);
+  });
+
   it("shows three passages per term, from parts of the book that are far apart", async () => {
-    const backend = asked(`KEEP 1\n[k:Rivendell]\nEND`, answer);
+    const backend = asked(`VERDICTS 1\n[Rivendell] keep\nEND`, answer);
     await extractCandidates({ units, backend, sourceLanguage: "en", targetLanguage: "it" });
 
     const decide = backend.prompts[1]!;
@@ -152,7 +196,7 @@ describe("extractCandidates", () => {
       range: [0, source.length] as [number, number], source, raw: source,
       state: "translate" as const,
     }));
-    const backend = asked(`KEEP 1\n[k:dwarf]\nEND`, `TERMS 1\n[t:dwarf] rule=must target=nano\nEND`);
+    const backend = asked(`VERDICTS 1\n[dwarf] keep\nEND`, `TERMS 1\n[t:dwarf] rule=must target=nano\nEND`);
     await extractCandidates({ units: scarce, backend, sourceLanguage: "en", targetLanguage: "it" });
 
     const decide = backend.prompts[1]!;
@@ -263,7 +307,7 @@ END`),
   /** A book that was read and found to have no terms is not a book nobody read. */
   it("does not abstain when the sifting kept nothing", async () => {
     const report = await extractCandidates({
-      units, backend: asked("KEEP 0\nEND", answer), sourceLanguage: "en", targetLanguage: "it",
+      units, backend: asked("VERDICTS 0\nEND", answer), sourceLanguage: "en", targetLanguage: "it",
     });
     expect(report).toMatchObject({ abstained: false, candidates: [] });
   });

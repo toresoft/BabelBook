@@ -47,6 +47,7 @@ export interface ExtractInput {
   log?: LogSink;
   /** The budgets, as `plan.ts` takes its own: named so a test can make two batches of two terms. */
   siftMaxChars?: number;
+  siftMaxPhrases?: number;
   decideMaxChars?: number;
 }
 
@@ -59,7 +60,7 @@ interface Proposal {
 
 const TERM_LINE = /^\[t:([^\]]+)\]\s*(.*)$/;
 const OPEN_LINE = /^\[o:([^\]]+)\]\s*(.*)$/;
-const KEEP_LINE = /^\[k:([^\]]+)\]/;
+const VERDICT_LINE = /^\[([^\]]+)\]\s*(.*)$/;
 const RULES = new Set(["dnt", "prefer", "must"]);
 
 /**
@@ -72,6 +73,16 @@ const RULES = new Set(["dnt", "prefer", "must"]);
  */
 const SIFT_MAX_CHARS = 6000;
 const DECIDE_MAX_CHARS = 6000;
+
+/**
+ * How many phrases one sifting question may carry.
+ *
+ * The answer now says something about every phrase, so the batch is bounded by
+ * what a model will actually finish writing and not only by what it can read.
+ * On a real book the character budget alone made batches of 467, and three of
+ * the four came back with nothing at all — a length no answer completed.
+ */
+const SIFT_MAX_PHRASES = 120;
 
 /**
  * The phrases the book repeats, offered for judgement.
@@ -97,10 +108,11 @@ function buildSiftPrompt(phrases: CountedPhrase[], input: ExtractInput): string 
     `You are preparing a ${languageName(input.sourceLanguage)} book`
       + ` for translation into ${languageName(input.targetLanguage)}.`,
     "Below is what this book repeats, counted, with the number of occurrences.",
-    "Most of it is ordinary language and is not your concern.",
     "",
-    "Keep a phrase when rendering it two different ways would damage the book.",
-    "Two kinds qualify, and the second is the kind that gets missed:",
+    `Rule on every one of the ${phrases.length} phrases, in the order given, one`,
+    "line each. Say keep when rendering the phrase two different ways would",
+    "damage the book. Two kinds qualify, and the second is the kind that gets",
+    "missed:",
     "",
     "- names this book invents or insists on: people, places, machines, brands;",
     "- ordinary words whose obvious rendering is the wrong one here — an animal,",
@@ -108,15 +120,15 @@ function buildSiftPrompt(phrases: CountedPhrase[], input: ExtractInput): string 
     "  an aircraft, a word this book uses in a sense of its own.",
     "",
     "A word can be perfectly common and still qualify: what has to be unobvious",
-    "is the rendering, not the word. Drop everything else.",
+    "is the rendering, not the word. Say no for everything else — most of this",
+    "list is ordinary language and most of your answer will be no.",
     "",
     "Answer in exactly this format and nothing else:",
     "",
-    "KEEP <count>",
-    "[k:<phrase, copied exactly as it appears below>]",
+    `VERDICTS ${phrases.length}`,
+    "[<phrase, copied exactly as it appears below>] keep",
+    "[<phrase, copied exactly as it appears below>] no",
     "END",
-    "",
-    "Keep nothing rather than keep something you would have to guess at.",
     ...describing(input),
     "",
     "Phrases:",
@@ -176,31 +188,54 @@ function describing(input: ExtractInput): string[] {
     : ["", "What the reader says about this book:", input.description];
 }
 
+interface Verdicts {
+  /** The phrases ruled worth deciding. */
+  kept: string[];
+  /** Every phrase that got a verdict at all, right or wrong. */
+  answered: Set<string>;
+}
+
 /**
- * The phrases the model kept, or nothing.
+ * A ruling on each phrase the batch asked about, or nothing.
  *
- * The shape is checked before anything is read out of it, as `parseAnswer`
- * does and for the same reason: an answer that is nearly the format is not the
- * format, and a list is the one answer whose damage is invisible — half a list
- * reads exactly like a whole one.
+ * The question used to be "list the ones you keep", and a list is the one
+ * answer whose damage is invisible: half a list reads exactly like a whole
+ * one, and an empty list reads exactly like a considered "none of these". On a
+ * real book three sifting batches of four came back contributing nothing, and
+ * `elk` — twenty-second of the four hundred and sixty-seven phrases in the
+ * second — was thrown away by a silence nobody could see. Asking for a verdict
+ * per phrase costs a line each and makes that silence impossible to write.
+ *
+ * What arrives is still read leniently, in the spirit `validate.ts` states:
+ * each level stops what it catches and keeps everything else. A phrase that
+ * was not ruled on is not a `no`, it is an unanswered question, and the caller
+ * is told how many there were rather than left to assume none.
  */
-function parseKept(raw: string): string[] | null {
+function parseVerdicts(raw: string, asked: string[]): Verdicts | null {
   const lines = raw.split(/\r?\n/).map((line) => line.trim());
-  const start = lines.findIndex((line) => /^KEEP\s+\d+$/.test(line));
+  const start = lines.findIndex((line) => /^VERDICTS\s+\d+$/.test(line));
   const end = lines.indexOf("END");
   if (start === -1 || end === -1 || end < start) return null;
 
-  const declared = Number(/^KEEP\s+(\d+)$/.exec(lines[start]!)![1]);
+  const wanted = new Map(asked.map((phrase) => [phrase.toLowerCase(), phrase]));
   const kept: string[] = [];
+  const answered = new Set<string>();
 
   for (const line of lines.slice(start + 1, end)) {
     if (line === "") continue;
-    const matched = KEEP_LINE.exec(line);
-    if (matched === null) return null;
-    kept.push(matched[1]!.trim());
+    const matched = VERDICT_LINE.exec(line);
+    if (matched === null) continue;
+
+    // A phrase nobody asked about is not a verdict, it is an invention: the
+    // list the question was drawn from is the list an answer has to be in.
+    const phrase = wanted.get(matched[1]!.trim().toLowerCase());
+    if (phrase === undefined) continue;
+
+    answered.add(phrase);
+    if (/^keep\b/i.test(matched[2]!.trim()) && !kept.includes(phrase)) kept.push(phrase);
   }
 
-  return kept.length === declared ? kept : null;
+  return { kept, answered };
 }
 
 /**
@@ -270,14 +305,19 @@ function sameProposal(a: Proposal, b: Proposal): boolean {
   return a.rule === b.rule && (a.target ?? "") === (b.target ?? "");
 }
 
-/** As many items as fit the budget, and never none: a batch of one still asks. */
-function batched<T>(items: T[], width: (item: T) => number, maxChars: number): T[][] {
+/** As many items as fit the budgets, and never none: a batch of one still asks. */
+function batched<T>(
+  items: T[],
+  width: (item: T) => number,
+  maxChars: number,
+  maxItems = Infinity,
+): T[][] {
   const batches: T[][] = [];
   let batch: T[] = [];
   let chars = 0;
 
   for (const item of items) {
-    if (batch.length > 0 && chars + width(item) > maxChars) {
+    if (batch.length > 0 && (chars + width(item) > maxChars || batch.length >= maxItems)) {
       batches.push(batch);
       batch = [];
       chars = 0;
@@ -299,6 +339,7 @@ export async function extractCandidates(input: ExtractInput): Promise<CandidateR
     counted,
     (phrase) => `- ${phrase.source} (${phrase.occurrences})\n`.length,
     input.siftMaxChars ?? SIFT_MAX_CHARS,
+    input.siftMaxPhrases ?? SIFT_MAX_PHRASES,
   );
 
   // A book with nothing to count is a book with no terminology, not a book
@@ -337,25 +378,39 @@ export async function extractCandidates(input: ExtractInput): Promise<CandidateR
     return result.text;
   };
 
-  // The counting is exact and the sifting is not, so a phrase kept under a
-  // spelling the book does not use is dropped here rather than carried: the
-  // list it came from is the list it has to be in.
-  const known = new Map(counted.map((phrase) => [phrase.source.toLowerCase(), phrase.source]));
   const kept: string[] = [];
   let sifted = 0;
 
   for (const [at, batch] of siftBatches.entries()) {
+    const asked = batch.map((phrase) => phrase.source);
     const answer = await call(buildSiftPrompt(batch, input), at, siftBatches.length, "sift");
     step();
 
-    const parsed = parseKept(answer);
-    if (parsed === null) continue;
+    const parsed = parseVerdicts(answer, asked);
+
+    // Both of these used to be one silent `continue`, and on a real book that
+    // is where three quarters of the vocabulary went. They are counted and
+    // said out loud: a phrase nobody ruled on was not rejected, it was lost.
+    if (parsed === null) {
+      log.record({
+        level: "warn",
+        code: "sift-unreadable",
+        detail: { batch: at, of: siftBatches.length, phrases: asked.length },
+      });
+      continue;
+    }
     sifted++;
 
-    for (const phrase of parsed) {
-      const source = known.get(phrase.toLowerCase());
-      if (source !== undefined && !kept.includes(source)) kept.push(source);
+    const unanswered = asked.length - parsed.answered.size;
+    if (unanswered > 0) {
+      log.record({
+        level: "warn",
+        code: "sift-incomplete",
+        detail: { batch: at, of: siftBatches.length, phrases: asked.length, unanswered },
+      });
     }
+
+    for (const phrase of parsed.kept) if (!kept.includes(phrase)) kept.push(phrase);
   }
 
   // Nothing came back in the format at all. Not the same as a book with no

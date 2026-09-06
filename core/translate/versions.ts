@@ -68,11 +68,19 @@ export const CODE_INDEX_VERSION = 2;
  * of the category. A report made under version 2 is a report that looked at
  * everything and was asked about the half that was never in danger.
  *
+ * 4: version 3 asked for the phrases to keep, and a list is the one answer
+ * whose damage is invisible — half a list reads like a whole one, and an empty
+ * one reads like a considered "none of these". On a real book three sifting
+ * batches of four contributed nothing and nothing recorded it: `elk` was the
+ * twenty-second phrase of the second batch. The question now takes a verdict
+ * on every phrase, the batches are short enough to finish answering, and a
+ * batch that comes back unreadable or short says so.
+ *
  * Like `CODE_INDEX_VERSION`, it does NOT go into `cacheKey`: a translation was
  * not produced by this question, and correcting this question must not throw
  * the translation away.
  */
-export const CANDIDATES_VERSION = 3;
+export const CANDIDATES_VERSION = 4;
 
 export interface CacheKeyInput {
   /**
