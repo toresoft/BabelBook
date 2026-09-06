@@ -25,5 +25,5 @@ export interface TermEntry {
    */
   sense?: string;
   note?: string;
-  origin: "glossary" | "extracted" | "manual";
+  origin: "glossary" | "extracted" | "manual" | "observed";
 }
