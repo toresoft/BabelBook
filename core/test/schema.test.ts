@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildSchemaPayload, parseSchemaResponse, TRANSLATION_SCHEMA } from "../translate/schema.ts";
 import { parseResponse } from "../translate/wire.ts";
 import { buildSchemaSystem } from "../translate/instructions.ts";
+import { validate } from "../translate/validate.ts";
 import type { ChunkContext } from "../translate/types.ts";
 import type { TranslationUnit } from "../epub/index.ts";
 
@@ -45,12 +46,36 @@ describe("the schema contract", () => {
       terms: [{ source: "n8n", rule: "dnt", origin: "extracted" }],
     });
 
-    expect(payload).toContain("[u:c1.xhtml#1]");
-    expect(payload).toContain("[u:c1.xhtml#2]");
+    expect(payload).toContain("c1.xhtml#1");
+    expect(payload).toContain("c1.xhtml#2");
     expect(payload).toContain("n8n");
     expect(payload).toContain("Italian");
     expect(payload).not.toContain("UNITS 2");
     expect(payload.trimEnd().endsWith("END")).toBe(false);
+  });
+
+  /**
+   * The one thing this contract cannot afford to get wrong. The answer is
+   * matched by id, and the schema asks for the id copied exactly as it
+   * arrives — so what arrives has to be the id. Wrapped in the other
+   * contract's marker it arrives as `[u:<id>]`, comes back as `[u:<id>]` or
+   * `u:<id>`, and level 4 refuses every unit of the chunk twice over: unknown
+   * for what came, missing for what was asked.
+   */
+  it("shows the id it asks to have copied back, with nothing around it", () => {
+    const units = [unit(1, "One"), unit(2, "Two")];
+    const payload = buildSchemaPayload({ units, context, terms: [] });
+
+    const labels = payload.split("\n").filter((line) => line.includes("c1.xhtml#"));
+    expect(labels).toEqual(["c1.xhtml#1", "c1.xhtml#2"]);
+
+    const answer = JSON.stringify({
+      units: [{ id: labels[0], text: "Uno" }, { id: labels[1], text: "Due" }],
+    });
+    const validation = validate(answer, units, "stop", "it", "schema");
+
+    expect(validation.rejections).toEqual([]);
+    expect([...validation.accepted.keys()]).toEqual(["c1.xhtml#1", "c1.xhtml#2"]);
   });
 
   it("declares a shape that names an id and a text per unit", () => {
@@ -81,6 +106,30 @@ describe("parseSchemaResponse", () => {
     expect(parseSchemaResponse("{ not json")).toEqual(none);
     expect(parseSchemaResponse(JSON.stringify({ translations: [] }))).toEqual(none);
     expect(parseSchemaResponse(JSON.stringify({ units: "no" }))).toEqual(none);
+  });
+
+  /**
+   * The payload no longer wraps an id, but a model can still wrap one: the
+   * marker contract is what most of them have seen, and half-unwrapping it to
+   * `u:<id>` is what this one did. The cost of refusing is a whole chunk,
+   * twice rejected and finally fallen back, so the wrapper comes off here —
+   * the same thing the text parser does with the same marker, in the reader
+   * that is the mirror of it.
+   */
+  it("takes the marker off an id that came back wearing one", () => {
+    const parsed = parseSchemaResponse(JSON.stringify({
+      units: [
+        { id: "[u:c1.xhtml#1]", text: "Uno" },
+        { id: "u:c1.xhtml#2", text: "Due" },
+        { id: "c1.xhtml#3", text: "Tre" },
+      ],
+    }));
+
+    expect(parsed.lines).toEqual([
+      { unitId: "c1.xhtml#1", text: "Uno" },
+      { unitId: "c1.xhtml#2", text: "Due" },
+      { unitId: "c1.xhtml#3", text: "Tre" },
+    ]);
   });
 
   /** An entry that is not a pair of strings is dropped, and level 4 will say so. */

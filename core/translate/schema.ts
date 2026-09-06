@@ -1,7 +1,7 @@
 import { languageName } from "./instructions.ts";
 import type { Declaration } from "./observed.ts";
 import type { ParsedResponse, TranslationRequest } from "./types.ts";
-import { preamble, unitLines } from "./wire.ts";
+import { preamble } from "./wire.ts";
 
 /**
  * The answer's shape, imposed instead of asked for.
@@ -53,11 +53,29 @@ export const TRANSLATION_SCHEMA = {
 } as const;
 
 /**
+ * Every unit of the chunk, each behind the line that names it.
+ *
+ * The bare id, where the text contract writes `[u:<id>]`. That marker is the
+ * other contract's protocol, and its parser strips it back off before an id
+ * is ever compared; this contract has nothing that strips anything, because
+ * the schema asks for the id copied exactly as it arrives. So an id that
+ * arrives wrapped comes back wrapped — as `[u:<id>]`, or as `u:<id>` from a
+ * model that unwraps half of it — and matches no unit that was requested.
+ * Level 4 then refuses the chunk twice over, unknown for every id that came
+ * and missing for every id that was asked, until the attempts run out and a
+ * chapter falls back untranslated.
+ */
+function unitLines(request: TranslationRequest): string[] {
+  return request.units.flatMap((unit) => [unit.id, unit.source]);
+}
+
+/**
  * The chunk, for a provider that will impose the shape.
  *
  * The same preamble and the same units as the text contract — none of that is
  * about how the answer comes back — and a closing line that names the language
  * where the work is asked for, which is the one thing the schema cannot say.
+ * Only the labelling differs, and only because a marker is a way of answering.
  */
 export function buildSchemaPayload(request: TranslationRequest): string {
   if (request.units.length === 0) {
@@ -74,11 +92,29 @@ export function buildSchemaPayload(request: TranslationRequest): string {
   ].join("\n");
 }
 
+/**
+ * The id, with the other contract's marker taken off if it came back wearing
+ * one.
+ *
+ * The payload no longer puts it there, which is where this was fixed. This is
+ * the second lock, for the model that wraps an id anyway: the marker contract
+ * is what most of them have read, and `[u:<id>]` — or `u:<id>`, half unwrapped
+ * — is a plausible thing to write when asked for an id copied exactly. The
+ * text parser takes exactly this marker off exactly this string; a reader
+ * meant to be its mirror should not be the one that keeps it. What it buys is
+ * a chunk that would otherwise be rejected whole, twice, and fall back
+ * untranslated.
+ */
+function identifier(id: string): string {
+  const wrapped = /^\[u:(.+)\]$/.exec(id.trim());
+  return (wrapped === null ? id.trim() : wrapped[1]!.trim()).replace(/^u:/, "");
+}
+
 function entry(value: unknown): { unitId: string; text: string } | null {
   if (typeof value !== "object" || value === null) return null;
   const { id, text } = value as { id?: unknown; text?: unknown };
   return typeof id === "string" && typeof text === "string"
-    ? { unitId: id, text: text.trim() }
+    ? { unitId: identifier(id), text: text.trim() }
     : null;
 }
 
