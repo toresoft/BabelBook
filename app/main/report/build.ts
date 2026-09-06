@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { TranslationUnit } from "../../../core/epub/index.ts";
 import type { TermEntry } from "../../../core/glossary/index.ts";
 import { measureAdherence } from "../../../core/translate/terms.ts";
+import { consistencyOf, type ConsistencyPair } from "../../../core/translate/reconcile.ts";
 import type { Adherence, ObservedLine, ObservedSummary, Report, ReportLine } from "../../shared/dto.ts";
 import type { ComposeResult } from "../compose.ts";
 
@@ -113,7 +114,7 @@ function adherenceOf(db: DatabaseSync, projectId: string, cacheKey: string): {
  * instrument that can see it.
  */
 function observedOf(
-  db: DatabaseSync, projectId: string, cacheKey: string,
+  db: DatabaseSync, projectId: string, cacheKey: string, runId: string,
 ): ObservedSummary {
   const terms = db.prepare(`
     SELECT source, target, unit_id AS unitId, occurrences
@@ -124,29 +125,42 @@ function observedOf(
 
   if (terms.length === 0) return { terms: [], consistency: null };
 
-  // The same tables and columns as `adherenceOf`, a few lines above, with one
-  // deliberate difference: fallbacks are excluded. A unit that fell back to the
-  // source did not render the term in any way, and counting it as disagreement
-  // would measure the translation's failure rather than its consistency.
-  const pairs = db.prepare(`
-    SELECT u.source_text, t.text
-      FROM unit u JOIN translation t ON t.unit_id = u.id
-     WHERE u.project_id = ? AND t.cache_key = ? AND t.outcome != 'fell-back'
-  `).all(projectId, cacheKey) as unknown as Array<{
-    source_text: string; text: string;
-  }>;
+  // The reconciliation pass took this count before it cured the book and
+  // carried it on its event; the table has agreed ever since, so counting it
+  // would measure the cure. Only a run that reconciled nothing — no event —
+  // leaves the table as it was, and that is when the live count below is
+  // still the truth. A payload too old to carry a count gets the same
+  // fallback: the live number, imperfect, rather than none.
+  const reconciled = db.prepare(`
+    SELECT payload_json FROM run_event
+     WHERE run_id = ? AND code = 'reconciling'
+     ORDER BY at DESC LIMIT 1
+  `).get(runId) as { payload_json: string } | undefined;
 
-  let checked = 0;
-  let agreed = 0;
-  for (const pair of pairs) {
-    for (const term of terms) {
-      if (!pair.source_text.includes(term.source)) continue;
-      checked++;
-      if (pair.text.includes(term.target)) agreed++;
+  if (reconciled !== undefined) {
+    try {
+      const payload = JSON.parse(reconciled.payload_json) as {
+        consistency?: { checked: number; agreed: number };
+      };
+      if (payload.consistency !== undefined) return { terms, consistency: payload.consistency };
+    } catch {
+      // An unreadable payload falls through to the live count below.
     }
   }
 
-  return { terms, consistency: { checked, agreed } };
+  // The same tables as `adherenceOf`, a few lines above, reading only the two
+  // columns this count keys on — a pair needs no id. The one deliberate
+  // difference is that fallbacks are excluded: a unit that fell back to the
+  // source did not render the term in any way, and counting it as
+  // disagreement would measure the translation's failure rather than its
+  // consistency.
+  const pairs = db.prepare(`
+    SELECT u.source_text AS source, t.text
+      FROM unit u JOIN translation t ON t.unit_id = u.id
+     WHERE u.project_id = ? AND t.cache_key = ? AND t.outcome != 'fell-back'
+  `).all(projectId, cacheKey) as unknown as ConsistencyPair[];
+
+  return { terms, consistency: consistencyOf(terms, pairs) };
 }
 
 /**
@@ -223,7 +237,7 @@ export function buildReport(db: DatabaseSync, projectId: string, runId: string):
     layout: { book: project.layout ?? "reflowable", prePaginated: Number(prePaginated.n) },
     overlaysRemoved: compose?.overlaysRemoved ?? { overlays: 0, audio: 0 },
     terms: adherenceOf(db, projectId, cacheKey),
-    observed: observedOf(db, projectId, cacheKey),
+    observed: observedOf(db, projectId, cacheKey, runId),
     cost: {
       tokensIn: Number(run?.tokens_in ?? 0),
       tokensOut: Number(run?.tokens_out ?? 0),

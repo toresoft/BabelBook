@@ -3,7 +3,7 @@ import type { TermEntry } from "../glossary/index.ts";
 import type { TranslationUnit, UnitState } from "../epub/index.ts";
 import { isWork } from "../epub/index.ts";
 import { charsBudgetFor, planChunks, type Chunk } from "./plan.ts";
-import { observe, observedForChunk, type Declaration, type ObservedTerm } from "./observed.ts";
+import { observe, observedForChunk, type Declaration } from "./observed.ts";
 import { mergeTerms, termsForChunk } from "./terms.ts";
 import { validate, type Rejection, type RejectionCode } from "./validate.ts";
 import { buildSchemaSystem } from "./instructions.ts";
@@ -365,22 +365,34 @@ export async function translateUnits(input: RunInput): Promise<RunSummary> {
         if (term === null) continue;
 
         const first = await input.store.putObserved(input.cacheKey, term);
-        await input.store.event(first
-          ? {
-              code: "term-observed",
-              severity: "info",
-              payload: { source: term.source, target: term.target, unitId: term.unitId },
-            }
-          // Another chunk settled this name first, with a different rendering.
-          // Not a defect and not silence either: it is the one case where the
-          // book's own evidence disagreed with itself, and `candidates.ts`
-          // already treats that as a question for the user rather than a
-          // failure. The unit reconciles like any other; the question stays.
-          : {
-              code: "term-unsettled",
-              severity: "warning",
-              payload: { source: term.source, proposed: term.target, unitId: term.unitId },
-            });
+        if (first) {
+          await input.store.event({
+            code: "term-observed",
+            severity: "info",
+            payload: { source: term.source, target: term.target, unitId: term.unitId },
+          });
+          break;
+        }
+
+        // Losing the race for a source is the common case, not the exception:
+        // every chunk after the one that settled a name is told the rendering
+        // in its preamble and declares it back, and a retry re-declares what
+        // the attempt before it already recorded. Re-reading the registry —
+        // one store call, paid only on a lost race — says which case this is.
+        // The same rendering coming back is agreement and stays silent; a
+        // different one is the single case where the book's own evidence
+        // disagreed with itself, and `candidates.ts` already treats that as a
+        // question for the user rather than a failure. The unit reconciles
+        // like any other; the question stays.
+        const settled = (await input.store.observed(input.cacheKey))
+          .find((held) => held.source === term.source);
+        if (settled !== undefined && settled.target !== term.target) {
+          await input.store.event({
+            code: "term-unsettled",
+            severity: "warning",
+            payload: { source: term.source, proposed: term.target, unitId: term.unitId },
+          });
+        }
         break;
       }
     }

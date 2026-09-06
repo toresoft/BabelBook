@@ -549,6 +549,45 @@ describe("the reconciliation pass", () => {
     })).toEqual([]);
   });
 
+  it("carries the consistency count taken before it cures the book", async () => {
+    const store = fakeStore();
+    await store.putTranslation({
+      unitId: "c1.xhtml#1", text: "La Terra è verde.",
+      cacheKey: "k1", attempts: 1, outcome: "translated",
+    });
+    await store.putTranslation({
+      unitId: "c1.xhtml#2", text: "Ritorno alla Contea.",
+      cacheKey: "k1", attempts: 1, outcome: "translated",
+    });
+    await store.putObserved("k1", {
+      source: "Shire", target: "Contea", unitId: "c1.xhtml#2", occurrences: 2,
+    });
+
+    await reconcile({
+      store, cacheKey: "k1",
+      units: [unit(1, "The Shire is green."), unit(2, "Back to the Shire.")],
+      // The cure rewrites the very table the count is taken from: what the
+      // event carries has to be the disease, not the book after the pass.
+      retranslate: async (ids) => {
+        for (const unitId of ids) {
+          await store.putTranslation({
+            unitId, text: "La Contea è verde.",
+            cacheKey: "k1", attempts: 2, outcome: "translated",
+          });
+        }
+        return ids;
+      },
+    });
+
+    // Two units carry the term, one of them agreed: that was the size of the
+    // problem, and after the retranslation above the live table says two of
+    // two — which is exactly the number the report must not read.
+    const event = store.events.find((one) => one.code === "reconciling");
+    expect(event?.payload).toMatchObject({
+      units: 1, terms: ["Shire"], consistency: { checked: 2, agreed: 1 },
+    });
+  });
+
   // Production break: the phase was emitted but its retranslation never
   // deleted what it contradicted, so the engine found every unit already held
   // and the pass reconciled nothing while claiming to run.

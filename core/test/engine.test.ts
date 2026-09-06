@@ -424,6 +424,56 @@ describe("translateUnits and the registry of observed renderings", () => {
       '- Shire: rendered as "Contea" elsewhere in this book',
     );
   });
+
+  /**
+   * The schema asks for names on every answer, and every chunk after the one
+   * that settled a name is told the rendering in its preamble: re-declaring a
+   * recorded rendering is the common case, not a disagreement. A warning for
+   * it would fire on every remaining chunk of a real book and drown the one
+   * signal the code exists for.
+   */
+  it("stays silent when a later chunk re-declares the recorded rendering", async () => {
+    const shire = (n: number) => unit(n, `The Shire is green. ${"x".repeat(1000)}`);
+    const answer = (ids: number[], rendering: string) => JSON.stringify({
+      units: ids.map((n) => ({ id: `c1.xhtml#${n}`, text: `La ${rendering} è verde. ${"x".repeat(990)}` })),
+      names: [{ source: "Shire", target: rendering }],
+    });
+    const store = fakeStore();
+    // A window of 2048 tokens cuts the four units into two chunks, and one
+    // worker keeps the second behind the first, so the second declaration
+    // arrives at a registry that already holds it.
+    const backend = new FakeBackend(
+      [answer([1, 2], "Contea"), answer([3, 4], "Contea")], true);
+
+    await translateUnits({
+      units: [1, 2, 3, 4].map(shire), store, backend, progress: nullProgress, cacheKey: "k1",
+      sourceLanguage: "en", targetLanguage: "it", concurrency: 1, contextWindowTokens: 2048,
+    });
+
+    expect(backend.prompts).toHaveLength(2);
+    expect(store.events.filter((event) => event.code === "term-observed")).toHaveLength(1);
+    expect(store.events.filter((event) => event.code === "term-unsettled")).toEqual([]);
+  });
+
+  it("warns when a later chunk renders the name differently", async () => {
+    const shire = (n: number) => unit(n, `The Shire is green. ${"x".repeat(1000)}`);
+    const answer = (ids: number[], rendering: string) => JSON.stringify({
+      units: ids.map((n) => ({ id: `c1.xhtml#${n}`, text: `La ${rendering} è verde. ${"x".repeat(990)}` })),
+      names: [{ source: "Shire", target: rendering }],
+    });
+    const store = fakeStore();
+    const backend = new FakeBackend(
+      [answer([1, 2], "Contea"), answer([3, 4], "Terra")], true);
+
+    await translateUnits({
+      units: [1, 2, 3, 4].map(shire), store, backend, progress: nullProgress, cacheKey: "k1",
+      sourceLanguage: "en", targetLanguage: "it", concurrency: 1, contextWindowTokens: 2048,
+    });
+
+    const unsettled = store.events.filter((event) => event.code === "term-unsettled");
+    expect(unsettled).toHaveLength(1);
+    expect(unsettled[0]?.payload).toMatchObject({ source: "Shire", proposed: "Terra" });
+  });
 });
 
 describe("translateUnits and the model's window", () => {

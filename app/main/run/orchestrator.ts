@@ -3,7 +3,7 @@ import { indexCodeBlocks } from "../../../core/analyze/code.ts";
 import { isWork, type TranslationUnit } from "../../../core/epub/index.ts";
 import { nullSink, type LlmBackend, type LogSink, type ProjectStore } from "../../../core/ports.ts";
 import { negotiatingBackend } from "../../../core/translate/negotiate.ts";
-import { disagreeing } from "../../../core/translate/reconcile.ts";
+import { consistencyOf, disagreeing } from "../../../core/translate/reconcile.ts";
 import { retryingBackend } from "../../../core/translate/retry.ts";
 import { translateUnits } from "../../../core/translate/engine.ts";
 import { countingBackend, type Usage } from "../../../core/translate/usage.ts";
@@ -314,10 +314,28 @@ export async function reconcile(input: ReconcileInput): Promise<string[]> {
   const found = disagreeing({ observed, units: input.units, written });
   if (found.length === 0) return [];
 
+  // Counted here, before the pass touches anything, and carried on the event
+  // below: the retranslation this pass performs makes the table agree by
+  // construction, so a report that read the live book afterwards would
+  // measure the cure instead of the problem. The pairs are the work units
+  // that hold a translation, counted the way `disagreeing` walks them.
+  const consistency = consistencyOf(
+    observed,
+    input.units.flatMap((unit) => {
+      if (!isWork(unit.state)) return [];
+      const text = written.get(unit.id);
+      return text === undefined ? [] : [{ source: unit.source, text }];
+    }),
+  );
+
   await input.store.event({
     code: "reconciling",
     severity: "info",
-    payload: { units: found.length, terms: [...new Set(found.map((one) => one.source))] },
+    payload: {
+      units: found.length,
+      terms: [...new Set(found.map((one) => one.source))],
+      consistency,
+    },
   });
 
   return input.retranslate(found.map((one) => one.unitId));

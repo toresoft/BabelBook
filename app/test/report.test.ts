@@ -241,6 +241,32 @@ describe("buildReport", () => {
       .toEqual({ checked: 2, agreed: 1 });
   });
 
+  it("reports the snapshot the reconciliation took, not the table it cured", () => {
+    const db = seeded();
+    db.prepare(`
+      INSERT INTO observed_term (cache_key, source, target, unit_id, occurrences)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(KEY, "Shire", "Contea", "c1.xhtml#1", 2);
+    db.prepare(`
+      UPDATE unit SET source_text = 'The Shire.'
+       WHERE project_id = ? AND unit_id IN ('c1.xhtml#1', 'c1.xhtml#2')
+    `).run(PROJECT);
+    // The reconciliation cured the disagreeing unit, so the live table now
+    // agrees everywhere — two of two. The count it carried on its event is
+    // the only record of how big the problem was.
+    putTranslation(db, "c1.xhtml#1", "La Contea è verde.");
+    putTranslation(db, "c1.xhtml#2", "Ritorno alla Contea.");
+    db.prepare(`
+      INSERT INTO run_event (id, run_id, at, code, severity, payload_json)
+      VALUES ('e-rec', ?, '2026-08-24', 'reconciling', 'info', ?)
+    `).run(RUN, JSON.stringify({
+      units: 1, terms: ["Shire"], consistency: { checked: 2, agreed: 1 },
+    }));
+
+    expect(buildReport(db, PROJECT, RUN).observed.consistency)
+      .toEqual({ checked: 2, agreed: 1 });
+  });
+
   it("says nothing when the run recorded no renderings", () => {
     expect(buildReport(seeded(), PROJECT, RUN).observed)
       .toEqual({ terms: [], consistency: null });

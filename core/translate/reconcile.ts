@@ -35,7 +35,6 @@ export interface DisagreementInput {
  */
 export function disagreeing(input: DisagreementInput): Disagreement[] {
   const found: Disagreement[] = [];
-  const named = new Set<string>();
 
   for (const unit of input.units) {
     if (!isWork(unit.state)) continue;
@@ -45,13 +44,44 @@ export function disagreeing(input: DisagreementInput): Disagreement[] {
     for (const term of input.observed) {
       if (!unit.source.includes(term.source)) continue;
       if (translation.includes(term.target)) continue;
-      if (named.has(unit.id)) break;
 
-      named.add(unit.id);
       found.push({ unitId: unit.id, source: term.source, expected: term.target });
       break;
     }
   }
 
   return found;
+}
+
+/** One translated unit, as a count of the book's agreement sees it. */
+export interface ConsistencyPair {
+  source: string;
+  text: string;
+}
+
+/**
+ * How much of the book agreed with the registry, counted per (unit, term).
+ *
+ * The same walk `disagreeing` makes, without the early exits: that function
+ * names the units to cure, this one numbers the disease first. The count only
+ * means anything before the cure — a retranslated book agrees by construction
+ * — so the caller takes it before it retranslates and carries it on the
+ * reconciling event, where the report reads it back.
+ */
+export function consistencyOf(
+  observed: Array<Pick<ObservedTerm, "source" | "target">>,
+  pairs: ConsistencyPair[],
+): { checked: number; agreed: number } {
+  let checked = 0;
+  let agreed = 0;
+
+  for (const pair of pairs) {
+    for (const term of observed) {
+      if (!pair.source.includes(term.source)) continue;
+      checked++;
+      if (pair.text.includes(term.target)) agreed++;
+    }
+  }
+
+  return { checked, agreed };
 }
