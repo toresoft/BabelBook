@@ -3,6 +3,7 @@ import { indexCodeBlocks } from "../../../core/analyze/code.ts";
 import { isWork, type TranslationUnit } from "../../../core/epub/index.ts";
 import { nullSink, type LlmBackend, type LogSink, type ProjectStore } from "../../../core/ports.ts";
 import { negotiatingBackend } from "../../../core/translate/negotiate.ts";
+import { disagreeing } from "../../../core/translate/reconcile.ts";
 import { retryingBackend } from "../../../core/translate/retry.ts";
 import { translateUnits } from "../../../core/translate/engine.ts";
 import { countingBackend, type Usage } from "../../../core/translate/usage.ts";
@@ -81,7 +82,7 @@ export async function runProject(deps: RunProjectDeps): Promise<RunSummary> {
 
   // The run's first phase has a name, and says it before the first model is
   // asked. Without it the screen's first word is `candidates` — the second of
-  // the five phases a run declares — and a bar counting them opens already
+  // the six phases a run declares — and a bar counting them opens already
   // filled, on a run that has done nothing yet.
   emit({ type: "phase", phase: "analyze" });
 
@@ -234,6 +235,42 @@ export async function runProject(deps: RunProjectDeps): Promise<RunSummary> {
     },
   });
 
+  // The phase runs on every pass, even when it retranslates nothing: the check
+  // is a read of the registry, and a phase that only appears when it spends is
+  // a phase the screen cannot distinguish from a stall. It stands before the
+  // `TRANSLATED` transition on purpose — after it the machine is `composing`,
+  // and a retranslation that stopped would have to be paused as composition.
+  emit({ type: "phase", phase: "reconcile" });
+  await reconcile({
+    store,
+    cacheKey: config.cacheKey,
+    units,
+    // `translateUnits` needs no notion of a reconciliation: resuming means
+    // working out what is missing, and a unit with no stored translation is
+    // simply work. The rows have to go first — the held set is what tells the
+    // engine a unit is done — and the subset it reports counts only itself,
+    // so its progress is kept off the book's own bar rather than shown as
+    // "done past the total".
+    retranslate: async (unitIds) => {
+      await store.deleteTranslations(config.cacheKey, unitIds);
+      const redo = new Set(unitIds);
+      await translateUnits({
+        units: units.filter((unit) => redo.has(unit.id)),
+        store,
+        backend,
+        cacheKey: config.cacheKey,
+        sourceLanguage: config.sourceLanguage,
+        targetLanguage: config.targetLanguage,
+        concurrency: config.concurrency,
+        contextWindowTokens: config.contextWindowTokens ?? null,
+        signal,
+        log,
+        progress: { report(): void {} },
+      });
+      return unitIds;
+    },
+  });
+
   actor.send({ type: "TRANSLATED" });
   emit({ type: "transition", event: "TRANSLATED" });
   emit({ type: "phase", phase: "compose" });
@@ -241,6 +278,49 @@ export async function runProject(deps: RunProjectDeps): Promise<RunSummary> {
   // code-index spent tokens too, and the summary is the only record of what
   // the whole run cost.
   return { ...summary, tokensIn: spent.tokensIn, tokensOut: spent.tokensOut, reasoningTokens: spent.reasoningTokens };
+}
+
+export interface ReconcileInput {
+  store: ProjectStore;
+  cacheKey: string;
+  units: TranslationUnit[];
+  /** Deletes the stored translations and runs them again; returns what it redid. */
+  retranslate: (unitIds: string[]) => Promise<string[]>;
+}
+
+/**
+ * One pass over the book, once the registry has stopped moving.
+ *
+ * A causal registry only knows what has already happened: a rendering that
+ * settles at chapter 30 leaves chapters 1 to 29 written without it, and that
+ * is half the book. This is the point where the whole of it is in view.
+ *
+ * One round, and only one. The retranslation can declare names of its own —
+ * they are recorded, and they do not start a second pass. Without that line
+ * the cost is not knowable before the run begins, which is the property that
+ * makes it impossible to promise a price.
+ */
+export async function reconcile(input: ReconcileInput): Promise<string[]> {
+  const observed = await input.store.observed(input.cacheKey);
+  if (observed.length === 0) return [];
+
+  const held = await input.store.translations(input.cacheKey);
+  const written = new Map(
+    [...held.values()]
+      .filter((stored) => stored.outcome !== "fell-back")
+      .map((stored) => [stored.unitId, stored.text] as const),
+  );
+
+  const found = disagreeing({ observed, units: input.units, written });
+  if (found.length === 0) return [];
+
+  await input.store.event({
+    code: "reconciling",
+    severity: "info",
+    payload: { units: found.length, terms: [...new Set(found.map((one) => one.source))] },
+  });
+
+  return input.retranslate(found.map((one) => one.unitId));
 }
 
 /** Narrow production adapter the runtime registers. */

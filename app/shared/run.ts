@@ -86,6 +86,7 @@ export type StoreMethod =
   | "putUnitState"
   | "translations"
   | "putTranslation"
+  | "deleteTranslations"
   | "terms"
   | "putTerms"
   | "observed"

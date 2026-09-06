@@ -9,9 +9,9 @@ const phase = (name: string, outcome: StateRecord["outcome"], left: string | nul
 const units = { done: 3, total: 10 };
 
 describe("phasesOf", () => {
-  it("says five, always, in the order the run walks them", () => {
+  it("says six, always, in the order the run walks them", () => {
     expect(phasesOf([], "ready", units).map((p) => p.phase))
-      .toEqual(["analyze", "candidates", "code-index", "translate", "compose"]);
+      .toEqual(["analyze", "candidates", "code-index", "translate", "reconcile", "compose"]);
   });
 
   it("a phase nobody has entered is waiting, and has no dates to show", () => {

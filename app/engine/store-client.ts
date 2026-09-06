@@ -59,6 +59,10 @@ export class StoreClient implements ProjectStore {
     await this.#call("putTranslation", [translation]);
   }
 
+  async deleteTranslations(cacheKey: string, unitIds: string[]): Promise<void> {
+    await this.#call("deleteTranslations", [cacheKey, unitIds]);
+  }
+
   async terms(): Promise<TermEntry[]> {
     return this.#call("terms", []) as Promise<TermEntry[]>;
   }

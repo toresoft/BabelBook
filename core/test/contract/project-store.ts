@@ -62,6 +62,20 @@ export function runProjectStoreContract(
       expect((await store.translations("k2")).get("c1.xhtml#1")?.text).toBe("Autre");
     });
 
+    it("forgets the named units under their own key, and nothing else", async () => {
+      const store = await make([unit(1, "One"), unit(2, "Two")]);
+      await store.putTranslation(stored("c1.xhtml#1", "Uno"));
+      await store.putTranslation(stored("c1.xhtml#2", "Due"));
+      await store.putTranslation(stored("c1.xhtml#1", "Autre", "k2"));
+
+      await store.deleteTranslations("k1", ["c1.xhtml#1"]);
+
+      const held = await store.translations("k1");
+      expect(held.has("c1.xhtml#1")).toBe(false);
+      expect(held.get("c1.xhtml#2")?.text).toBe("Due");
+      expect((await store.translations("k2")).get("c1.xhtml#1")?.text).toBe("Autre");
+    });
+
     it("filters units by state, and by document", async () => {
       const store = await make([
         unit(1, "One"),

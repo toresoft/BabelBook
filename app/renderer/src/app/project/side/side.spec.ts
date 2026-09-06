@@ -38,6 +38,7 @@ const detail: ProjectDetail = {
     { phase: "candidates", state: "waiting", startedAt: null, endedAt: null, done: null, total: null, info: null },
     { phase: "code-index", state: "waiting", startedAt: null, endedAt: null, done: null, total: null, info: null },
     { phase: "translate", state: "waiting", startedAt: null, endedAt: null, done: 0, total: 10, info: null },
+    { phase: "reconcile", state: "waiting", startedAt: null, endedAt: null, done: null, total: null, info: null },
     { phase: "compose", state: "waiting", startedAt: null, endedAt: null, done: null, total: null, info: null },
   ],
   finishedAt: null,
@@ -225,7 +226,7 @@ describe("Side", () => {
     expect(fixture.nativeElement.querySelector("[data-testid=project-compose]")).toBeNull();
   });
 
-  it("reads all five phases and lets the log take the panel's place", async () => {
+  it("reads all six phases and lets the log take the panel's place", async () => {
     const { fixture } = mount({
       ...detail,
       state: "running",
@@ -239,12 +240,13 @@ describe("Side", () => {
         detail.phases[2]!,
         { ...detail.phases[3]!, state: "running", done: 3, total: 10 },
         detail.phases[4]!,
+        detail.phases[5]!,
       ],
     });
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.querySelectorAll("[data-testid^=side-phase-]")).toHaveLength(5);
+    expect(fixture.nativeElement.querySelectorAll("[data-testid^=side-phase-]")).toHaveLength(6);
     expect(fixture.nativeElement.querySelector("[data-testid=side-phase-analyze]").textContent)
       .toContain("1m 05s");
     expect(fixture.nativeElement.querySelector("[data-testid=side-phase-translate]").textContent)

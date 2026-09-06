@@ -15,14 +15,16 @@ import { isBabelError, type Fault } from "../../core/errors.js";
  *
  * It lives here, with the IPC vocabulary, because three parties need it: the
  * engine that emits it, the main process that forwards it, and the window that
- * names it. It mirrors `Progress["phase"]` in `core/ports.ts`, and the
- * orchestrator's `emit` is what holds the two together — a phase added there
- * and not here stops compiling.
+ * names it. It mirrors `Progress["phase"]` in `core/ports.ts` — `reconcile`
+ * excepted, which spends like the others but reports no count of its own — and
+ * the orchestrator's `emit` is what holds the two together — a phase added
+ * there and not here stops compiling.
  */
-export type RunPhase = "analyze" | "candidates" | "code-index" | "translate" | "compose";
+export type RunPhase =
+  | "analyze" | "candidates" | "code-index" | "translate" | "reconcile" | "compose";
 
 export const RUN_PHASES: readonly RunPhase[] = [
-  "analyze", "candidates", "code-index", "translate", "compose",
+  "analyze", "candidates", "code-index", "translate", "reconcile", "compose",
 ];
 
 export type PhaseState = "done" | "running" | "waiting" | "failed" | "paused";
@@ -147,7 +149,7 @@ export interface ProjectDetail extends ProjectSummary {
   /** The last run's own clock: when it started, and when it ended (null while it is still going, or if none has ever run). */
   runStartedAt: string | null;
   runEndedAt: string | null;
-  /** The five phases, always in the order a run walks them. */
+  /** The six phases, always in the order a run walks them. */
   phases: PhaseProgress[];
   /** When the project entered `done`, which is not necessarily when its last run ended. */
   finishedAt: string | null;

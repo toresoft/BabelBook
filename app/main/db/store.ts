@@ -124,6 +124,25 @@ export class SqliteProjectStore implements ProjectStore {
   }
 
   /**
+   * Scoped to the project as well as to the unit id, because a unit id is
+   * `${doc}#${ordinal}` and only unique within a book: two projects both having
+   * a `c1.xhtml#1` is the ordinary case. Scoped to the key because the same unit
+   * under another key belongs to a different configuration, and that is not
+   * this change's business.
+   */
+  async deleteTranslations(cacheKey: string, unitIds: string[]): Promise<void> {
+    if (unitIds.length === 0) return;
+    const placeholders = unitIds.map(() => "?").join(",");
+    this.#db.prepare(`
+      DELETE FROM translation
+       WHERE cache_key = ?
+         AND unit_id IN (
+           SELECT id FROM unit WHERE project_id = ? AND unit_id IN (${placeholders})
+         )
+    `).run(cacheKey, this.#projectId, ...unitIds);
+  }
+
+  /**
    * Only approved terms leave this port.
    *
    * The engine applies what it is given, so handing it a pending candidate

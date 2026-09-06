@@ -5,7 +5,7 @@ import type { StateRecord } from "../run/states.ts";
 const MOVING = new Set(["running", "composing", "waiting-terms", "waiting-code"]);
 
 /**
- * The five phases, each read from the last state it recorded.
+ * The six phases, each read from the last state it recorded.
  *
  * The record says when a phase began, when it ended and how; the project's
  * state says whether a phase still open is moving or was abandoned there by a

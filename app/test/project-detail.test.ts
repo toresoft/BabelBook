@@ -173,7 +173,7 @@ describe("projectDetail", () => {
     });
 
     const found = projectDetail(db, "p1")!;
-    expect(found.phases).toHaveLength(5);
+    expect(found.phases).toHaveLength(6);
     expect(found.phases[3]).toMatchObject({ phase: "translate", state: "done", done: 1, total: 2 });
     expect(found.finishedAt).toBe("2026-08-30T10:00:00.000Z");
   });

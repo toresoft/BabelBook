@@ -4,7 +4,7 @@ import type { PhaseProgress } from "../../../../../shared/dto.js";
 import { between } from "../../core/durations";
 
 /**
- * The five phases, one per line: what each was, when, and how it ended.
+ * The six phases, one per line: what each was, when, and how it ended.
  *
  * Half the side column's template, in a file of its own. Everything it shows
  * is already on the phases it is given — it asks nothing of the main process,

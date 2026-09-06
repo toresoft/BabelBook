@@ -6,8 +6,8 @@ export interface StoreProxy {
 }
 
 const METHODS: ReadonlySet<StoreMethod> = new Set([
-  "units", "putUnitState", "translations", "putTranslation", "terms", "putTerms",
-  "observed", "putObserved",
+  "units", "putUnitState", "translations", "putTranslation", "deleteTranslations",
+  "terms", "putTerms", "observed", "putObserved",
   "candidateReport", "putCandidateReport", "codeIndex", "commitCodeIndex", "event",
 ]);
 
@@ -34,6 +34,10 @@ export function makeStoreProxy(store: ProjectStore, send: (response: StoreRespon
       );
       case "translations": return store.translations(args[0] as string);
       case "putTranslation": return store.putTranslation(args[0] as Parameters<ProjectStore["putTranslation"]>[0]);
+      case "deleteTranslations": return store.deleteTranslations(
+        args[0] as string,
+        args[1] as Parameters<ProjectStore["deleteTranslations"]>[1],
+      );
       case "terms": return store.terms();
       case "putTerms": return store.putTerms(args[0] as Parameters<ProjectStore["putTerms"]>[0]);
       case "observed": return store.observed(args[0] as string);

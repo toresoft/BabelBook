@@ -50,6 +50,12 @@ export class FakeStore implements ProjectStore {
     this.#onPutTranslation?.(translation.unitId);
   }
 
+  async deleteTranslations(cacheKey: string, unitIds: string[]): Promise<void> {
+    const forKey = this.#translations.get(cacheKey);
+    if (forKey === undefined) return;
+    for (const unitId of unitIds) forKey.delete(unitId);
+  }
+
   async terms(): Promise<TermEntry[]> {
     return [...this.#terms];
   }

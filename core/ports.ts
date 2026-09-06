@@ -53,6 +53,15 @@ export interface ProjectStore {
   putUnitState(unitId: string, state: UnitState, reason?: string): Promise<void>;
   translations(cacheKey: string): Promise<Map<string, StoredTranslation>>;
   putTranslation(translation: StoredTranslation): Promise<void>;
+  /**
+   * Forgets the stored translations of the named units under one cache key.
+   *
+   * Reconciliation is the one caller, and it needs the rows gone rather than
+   * replaced: the engine asks for a unit again only when nothing is stored for
+   * it, so a rendering that stays stored is a rendering the run cannot change
+   * its mind about — even after the whole book has said otherwise.
+   */
+  deleteTranslations(cacheKey: string, unitIds: string[]): Promise<void>;
   terms(): Promise<TermEntry[]>;
   putTerms(terms: TermEntry[]): Promise<void>;
   /** The renderings this run chose for itself, most frequent first. */

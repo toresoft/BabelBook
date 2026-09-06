@@ -37,6 +37,7 @@ const detail: ProjectDetail = {
     { phase: "candidates", state: "waiting", startedAt: null, endedAt: null, done: null, total: null, info: null },
     { phase: "code-index", state: "waiting", startedAt: null, endedAt: null, done: null, total: null, info: null },
     { phase: "translate", state: "waiting", startedAt: null, endedAt: null, done: 0, total: 10, info: null },
+    { phase: "reconcile", state: "waiting", startedAt: null, endedAt: null, done: null, total: null, info: null },
     { phase: "compose", state: "waiting", startedAt: null, endedAt: null, done: null, total: null, info: null },
   ],
   finishedAt: null,
@@ -270,9 +271,9 @@ describe("Project", () => {
     bus.emit("run.progress", { projectId: "p1", phase: "code-index", done: 7, total: 298 });
     fixture.detectChanges();
 
-    // Third of the five phases the run declares.
+    // Third of the six phases the run declares.
     expect(fixture.nativeElement.querySelector("[data-testid=phase-step]").getAttribute("value"))
-      .toBe("60");
+      .toBe("50");
     expect(fixture.nativeElement.querySelector("[data-testid=phase-progress]").getAttribute("value"))
       .toBe("2");
   });

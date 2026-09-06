@@ -4,7 +4,7 @@ import { BabelError } from "../../core/errors.ts";
 import type { TranslationUnit } from "../../core/epub/index.ts";
 import type { LlmBackend, LogRecord } from "../../core/ports.ts";
 import { FakeBackend } from "../../core/test/fake/backend.ts";
-import { FakeStore } from "../../core/test/fake/store.ts";
+import { FakeStore, fakeStore } from "../../core/test/fake/store.ts";
 import { createProjectActor } from "../../core/workflow/project.machine.ts";
 import { loadMigrations, migrate, openDatabase } from "../main/db/open.ts";
 import { SqliteProjectStore } from "../main/db/store.ts";
@@ -13,17 +13,17 @@ import {
 } from "../main/run/machine-host.ts";
 import { enterState, statesOf } from "../main/run/states.ts";
 import { codeIndexKey } from "../main/run/code-index-key.ts";
-import { makeEngineRunner, runProject } from "../main/run/orchestrator.ts";
+import { makeEngineRunner, reconcile, runProject } from "../main/run/orchestrator.ts";
 import type { EngineMessage, RunConfig } from "../shared/run.ts";
 
-const unit = (n: number): TranslationUnit => ({
+const unit = (n: number, source = `Sentence ${n}`): TranslationUnit => ({
   id: `c1.xhtml#${n}`,
   kind: "block",
   doc: "c1.xhtml",
   ordinal: n,
   range: [n * 100, n * 100 + 20],
-  source: `Sentence ${n}`,
-  raw: `Sentence ${n}`,
+  source,
+  raw: source,
   state: "translate",
 });
 
@@ -181,7 +181,7 @@ describe("runProject", () => {
 
   /**
    * The run opens with a phase the screen can name. Without it the first
-   * message the screen ever gets is `candidates`, the second of the five
+   * message the screen ever gets is `candidates`, the second of the six
    * phases a run declares, and a bar counting them starts already filled.
    */
   it("names the phase it opens with, before any model is asked", async () => {
@@ -506,6 +506,73 @@ describe("runProject", () => {
     // summary said zero — a book's worth of sampling, recorded as free.
     expect(summary.tokensIn).toBe(10);
     expect(summary.tokensIn).toBe(usage[usage.length - 1]!.tokensIn);
+  });
+});
+
+describe("the reconciliation pass", () => {
+  it("retranslates only the units that contradict the settled registry", async () => {
+    const store = fakeStore();
+    await store.putTranslation({
+      unitId: "c1.xhtml#1", text: "La Terra è verde.",
+      cacheKey: "k1", attempts: 1, outcome: "translated",
+    });
+    await store.putTranslation({
+      unitId: "c1.xhtml#2", text: "Ritorno alla Contea.",
+      cacheKey: "k1", attempts: 1, outcome: "translated",
+    });
+    await store.putObserved("k1", {
+      source: "Shire", target: "Contea", unitId: "c1.xhtml#2", occurrences: 2,
+    });
+
+    const redone = await reconcile({
+      store, cacheKey: "k1",
+      units: [unit(1, "The Shire is green."), unit(2, "Back to the Shire.")],
+      retranslate: async (ids) => ids,
+    });
+
+    expect(redone).toEqual(["c1.xhtml#1"]);
+  });
+
+  it("does nothing when the book already agrees", async () => {
+    const store = fakeStore();
+    await store.putTranslation({
+      unitId: "c1.xhtml#1", text: "La Contea è verde.",
+      cacheKey: "k1", attempts: 1, outcome: "translated",
+    });
+    await store.putObserved("k1", {
+      source: "Shire", target: "Contea", unitId: "c1.xhtml#1", occurrences: 2,
+    });
+
+    expect(await reconcile({
+      store, cacheKey: "k1", units: [unit(1, "The Shire is green.")],
+      retranslate: async (ids) => ids,
+    })).toEqual([]);
+  });
+
+  // Production break: the phase was emitted but its retranslation never
+  // deleted what it contradicted, so the engine found every unit already held
+  // and the pass reconciled nothing while claiming to run.
+  it("walks inside the run, and asks again for the unit the registry contradicts", async () => {
+    const store = new FakeStore([unit(1)]);
+    // A rendering settled before this unit was asked, which is the ordinary
+    // case the phase exists for: the chunk that happened to run first.
+    await store.putObserved("k1", {
+      source: "Sentence", target: "Pegno", unitId: "c1.xhtml#1", occurrences: 2,
+    });
+    const backend = scriptedBackend();
+    const { seen, emit } = collect();
+
+    await runProject({
+      store,
+      backend,
+      config: config({ autoAcceptTerms: true, autoAcceptExclusions: true }),
+      emit,
+      signal: new AbortController().signal,
+    });
+
+    expect(seen).toContainEqual({ type: "phase", phase: "reconcile" });
+    expect(backend.prompts.filter((prompt) => prompt.includes("[u:c1.xhtml#1]")))
+      .toHaveLength(2);
   });
 });
 

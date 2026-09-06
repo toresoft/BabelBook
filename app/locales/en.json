@@ -100,6 +100,7 @@
     "candidates": "Extracting terms",
     "code-index": "Recognising code",
     "translate": "Translating",
+    "reconcile": "Reconciling the renderings",
     "compose": "Composing the EPUB",
     "running": "running",
     "waiting": "waiting",
