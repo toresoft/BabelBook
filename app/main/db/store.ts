@@ -7,6 +7,7 @@ import type { TermEntry } from "../../../core/glossary/types.ts";
 import type { Placeholder, TranslationUnit, UnitState } from "../../../core/epub/index.ts";
 import type { CandidateReport } from "../../../core/analyze/candidates.ts";
 import type { CodeIndex } from "../../../core/analyze/code.ts";
+import type { ObservedTerm } from "../../../core/translate/observed.ts";
 
 interface UnitRow {
   id: string;
@@ -164,6 +165,27 @@ export class SqliteProjectStore implements ProjectStore {
       statement.run(randomUUID(), this.#projectId, term.source, term.target ?? null,
         term.rule, term.origin, term.sense ?? null, term.note ?? null);
     }
+  }
+
+  async observed(cacheKey: string): Promise<ObservedTerm[]> {
+    const rows = this.#db.prepare(`
+      SELECT source, target, unit_id AS unitId, occurrences
+        FROM observed_term
+       WHERE cache_key = ?
+       ORDER BY occurrences DESC, source ASC
+    `).all(cacheKey) as unknown as ObservedTerm[];
+    return rows;
+  }
+
+  async putObserved(cacheKey: string, term: ObservedTerm): Promise<boolean> {
+    // `OR IGNORE` rather than a read followed by a write: two chunks racing
+    // for the same name would both find it absent and both write. The unique
+    // key is the only thing that can decide, so it is what decides.
+    const result = this.#db.prepare(`
+      INSERT OR IGNORE INTO observed_term (cache_key, source, target, unit_id, occurrences)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(cacheKey, term.source, term.target, term.unitId, term.occurrences);
+    return result.changes === 1;
   }
 
   async candidateReport(cacheKey: string): Promise<CandidateReport | null> {

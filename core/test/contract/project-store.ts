@@ -117,6 +117,39 @@ export function runProjectStoreContract(
       expect(read[0]).toMatchObject({ target: "nanerottolo", origin: "manual" });
     });
 
+    describe("observed", () => {
+      const term = {
+        source: "Shire", target: "Contea", unitId: "c1.xhtml#1", occurrences: 12,
+      };
+
+      it("reads back what was written under the same key", async () => {
+        const store = await make([]);
+        expect(await store.putObserved("k1", term)).toBe(true);
+        expect(await store.observed("k1")).toEqual([term]);
+      });
+
+      it("keeps the first writer and refuses the second for the same source", async () => {
+        const store = await make([]);
+        expect(await store.putObserved("k1", term)).toBe(true);
+        expect(await store.putObserved("k1", { ...term, target: "Terra" })).toBe(false);
+        expect(await store.observed("k1")).toEqual([term]);
+      });
+
+      it("does not leak across cache keys", async () => {
+        const store = await make([]);
+        await store.putObserved("k1", term);
+        expect(await store.observed("k2")).toEqual([]);
+      });
+
+      it("returns the most frequent first", async () => {
+        const store = await make([]);
+        await store.putObserved("k1", { ...term, source: "Bree", occurrences: 3 });
+        await store.putObserved("k1", term);
+        expect((await store.observed("k1")).map((one) => one.source))
+          .toEqual(["Shire", "Bree"]);
+      });
+    });
+
     // Production break: candidate extraction is acknowledged without preserving the report behind the manual gate.
     it("round-trips the full pending candidate report under its cache identity", async () => {
       const store = await make([]);

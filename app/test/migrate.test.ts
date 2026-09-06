@@ -57,6 +57,7 @@ describe("migrate", () => {
       .toEqual([
         "011-model-reasoning", "012-model-reasoning-level", "013-machinery-not-a-unit",
         "014-project-state", "015-project-auto-accept", "016-endpoint-refusals",
+        "017-observed-terms",
       ]);
 
     const rows = db.prepare("SELECT id, options FROM provider ORDER BY id").all() as
@@ -103,7 +104,7 @@ describe("migrate", () => {
     expect(migrate(db, migrations).applied)
       .toEqual([
         "013-machinery-not-a-unit", "014-project-state", "015-project-auto-accept",
-        "016-endpoint-refusals",
+        "016-endpoint-refusals", "017-observed-terms",
       ]);
 
     const rows = db.prepare("SELECT id FROM unit ORDER BY ordinal").all() as Array<{ id: string }>;
@@ -122,7 +123,8 @@ describe("migrate", () => {
     `).run();
 
     expect(migrate(db, migrations).applied)
-      .toEqual(["014-project-state", "015-project-auto-accept", "016-endpoint-refusals"]);
+      .toEqual(["014-project-state", "015-project-auto-accept", "016-endpoint-refusals",
+        "017-observed-terms"]);
     expect(db.prepare(`
       SELECT project_id, kind, name, entered_at, left_at
         FROM project_state WHERE project_id = 'p1'
@@ -146,7 +148,7 @@ describe("migrate", () => {
     db.prepare("INSERT INTO setting (key, value) VALUES ('autoAcceptTerms', 'true')").run();
 
     expect(migrate(db, migrations).applied)
-      .toEqual(["015-project-auto-accept", "016-endpoint-refusals"]);
+      .toEqual(["015-project-auto-accept", "016-endpoint-refusals", "017-observed-terms"]);
 
     // The row said true, so both books keep walking past the terms gate. The
     // exclusions row was absent, and absent is how readSettings spelled false:
@@ -198,7 +200,7 @@ describe("migrate", () => {
       JSON.stringify({ toolCall: true, structuredOutput: true }),
     );
 
-    expect(migrate(db, migrations).applied).toEqual(["016-endpoint-refusals"]);
+    expect(migrate(db, migrations).applied).toEqual(["016-endpoint-refusals", "017-observed-terms"]);
 
     expect(db.prepare("SELECT model_id, refused FROM provider_model ORDER BY id").all()).toEqual([
       { model_id: "refused", refused: '{"structuredOutput":true}' },

@@ -88,6 +88,8 @@ export type StoreMethod =
   | "putTranslation"
   | "terms"
   | "putTerms"
+  | "observed"
+  | "putObserved"
   | "candidateReport"
   | "putCandidateReport"
   | "codeIndex"

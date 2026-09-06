@@ -3,6 +3,7 @@ import type { TranslationUnit, UnitState } from "../../epub/index.ts";
 import type { TermEntry } from "../../glossary/types.ts";
 import type { CandidateReport } from "../../analyze/candidates.ts";
 import type { CodeIndex } from "../../analyze/code.ts";
+import type { ObservedTerm } from "../../translate/observed.ts";
 
 /** What a test wants to observe about the double while it runs. */
 export interface FakeStoreOptions {
@@ -17,6 +18,7 @@ export class FakeStore implements ProjectStore {
   #units: TranslationUnit[];
   #translations = new Map<string, Map<string, StoredTranslation>>();
   #terms: TermEntry[] = [];
+  #observed = new Map<string, Map<string, ObservedTerm>>();
   #candidateReports = new Map<string, CandidateReport>();
   #codeIndexes = new Map<string, CodeIndex>();
   #onPutTranslation?: (unitId: string) => void;
@@ -59,6 +61,22 @@ export class FakeStore implements ProjectStore {
       if (at === -1) this.#terms.push(term);
       else this.#terms[at] = term;
     }
+  }
+
+  async observed(cacheKey: string): Promise<ObservedTerm[]> {
+    const held = this.#observed.get(cacheKey) ?? new Map<string, ObservedTerm>();
+    return [...held.values()]
+      .sort((a, b) => b.occurrences - a.occurrences || (a.source < b.source ? -1 : 1))
+      .map((term) => structuredClone(term));
+  }
+
+  /** First write wins per source, exactly as the unique key decides in SQLite. */
+  async putObserved(cacheKey: string, term: ObservedTerm): Promise<boolean> {
+    const forKey = this.#observed.get(cacheKey) ?? new Map<string, ObservedTerm>();
+    this.#observed.set(cacheKey, forKey);
+    if (forKey.has(term.source)) return false;
+    forKey.set(term.source, structuredClone(term));
+    return true;
   }
 
   async candidateReport(cacheKey: string): Promise<CandidateReport | null> {

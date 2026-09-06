@@ -11,6 +11,7 @@ import type { TranslationUnit, UnitState } from "./epub/index.ts";
 import type { TermEntry } from "./glossary/types.ts";
 import type { CandidateReport } from "./analyze/candidates.ts";
 import type { CodeIndex } from "./analyze/code.ts";
+import type { ObservedTerm } from "./translate/observed.ts";
 
 export interface StoredTranslation {
   unitId: string;
@@ -54,6 +55,18 @@ export interface ProjectStore {
   putTranslation(translation: StoredTranslation): Promise<void>;
   terms(): Promise<TermEntry[]>;
   putTerms(terms: TermEntry[]): Promise<void>;
+  /** The renderings this run chose for itself, most frequent first. */
+  observed(cacheKey: string): Promise<ObservedTerm[]>;
+  /**
+   * Records a rendering, and says whether it was the first.
+   *
+   * `false` means another chunk got there first for the same source: the
+   * caller's declaration is discarded, and the unit it came from is a
+   * candidate for reconciliation. Returning it rather than throwing is what
+   * lets two chunks run at once without either of them treating a lost race
+   * as a failure.
+   */
+  putObserved(cacheKey: string, term: ObservedTerm): Promise<boolean>;
   candidateReport(cacheKey: string): Promise<CandidateReport | null>;
   putCandidateReport(cacheKey: string, report: CandidateReport): Promise<void>;
   codeIndex(sourceHash: string): Promise<CodeIndex | null>;
