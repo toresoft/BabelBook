@@ -168,6 +168,53 @@ quello che sono** — una resa già usata altrove nel libro, non una regola dett
 da qualcuno. La distinzione conta perché cambia cosa il modello deve fare quando
 la grammatica della frase corrente spinge in un'altra direzione.
 
+### I valori di partenza
+
+Il vincolo non è un conteggio, è il budget di caratteri che il codice dichiara
+già: `SCAFFOLDING_CHARS = 2000` in `plan.ts` copre **tutto** il preambolo —
+capitolo, descrizione, riassunto, terminologia, e le finestre `before`, `after`
+e `interleaved`, che con `contextWindow = 2` sono già quattro unità di prosa. La
+terminologia compete con quelle, non con il vuoto.
+
+Il progetto ragiona in caratteri ovunque (`DEFAULT_MAX_CHARS`, `MIN_CHARS`,
+`MAX_CHARS_PER_SAMPLE`), quindi il tetto lo fa anche qui:
+
+```
+OBSERVED_MAX_CHARS = 400   // il blocco osservato, dopo che gli approvati
+                           // hanno preso quello che serve loro
+OBSERVED_MAX_TERMS = 6     // guardia secondaria: una voce prolissa non
+                           // deve poter essere l'intero blocco
+OBSERVED_MIN_OCCURRENCES = 2
+```
+
+**400 caratteri** sono circa otto righe nel formato di `preamble()`, cioè un
+quinto dello scaffolding: abbastanza perché il meccanismo faccia qualcosa,
+poco perché non sposti le unità verso il centro del prompt. La lezione di
+`PROMPT_VERSION 3` vale a maggior ragione qui, perché una resa osservata è per
+costruzione **meno preziosa di una approvata**: è la congettura di una macchina,
+e caricarne dieci davanti al lavoro per risolvere una consistenza che ne
+riguarda forse due è uno scambio cattivo.
+
+**Ordinate per occorrenze nel libro, decrescenti.** Un nome che compare ottanta
+volte conta più di uno che compare tre volte, e la coda di una lista lunga è
+anche la parte che i modelli omettono per prima — quindi tagliarla costa poco
+proprio dove costa meno.
+
+**Sotto le due occorrenze non si registra affatto.** Un termine che compare una
+volta sola non può essere incoerente con niente: non c'è un secondo posto in cui
+renderlo diversamente. Registrarlo spenderebbe budget su un rischio che non
+esiste. Il conteggio è a portata di mano — `extractCandidates` lo calcola già
+scorrendo le unità di lavoro, e durante una corsa le unità sono in memoria.
+
+**Le voci osservate non portano `note`.** Il campo esiste perché un umano possa
+spiegare quale senso di una parola la regola riguarda; una congettura non ha
+niente da spiegare, e una nota costerebbe più caratteri della voce stessa.
+
+Tutti e tre i numeri sono un punto di partenza da correggere su un libro vero,
+e §5 dà lo strumento per farlo: se la consistenza pre-riconciliazione resta
+bassa con il tetto pieno, il tetto è troppo stretto; se resta alta con il tetto
+mai raggiunto, è largo abbastanza.
+
 ### Nota sull'ordine nel prompt
 
 La parte mutabile di un prompt collocata in testa invalida il prefisso in cache
@@ -436,8 +483,9 @@ scritto che nessuna terminologia non approvata viene applicata.
 
 ## Cosa resta aperto
 
-- La soglia del tetto sugli osservati per chunk va scelta su un libro reale, non
-  a tavolino.
+- I tre valori di partenza del tetto (§1) sono derivati dal budget di
+  scaffolding, non misurati. Vanno rivisti sul primo libro vero, con il numero
+  di §5 come criterio.
 - La promozione a termine di progetto (§5) è descritta ma non progettata: è
   lavoro di interfaccia e merita il proprio giro.
 - Il controllo per paragrafo copre l'anteriorità e basta. Aspetto e consecutio
