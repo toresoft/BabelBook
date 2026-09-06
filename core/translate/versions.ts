@@ -58,11 +58,21 @@ export const CODE_INDEX_VERSION = 2;
  * A report made under version 1 is a report about a page and a half, and the
  * terms it does not mention are not terms the book does not have.
  *
+ * 3: version 2 counted the whole book and then asked the wrong question about
+ * the count. Given `elk`, `creek`, `trout`, `sled` and `deer` in batches it
+ * answered, a model asked to keep "proper names, brands and technical terms"
+ * kept the hangar and the throttle and dropped all five — and minted rules for
+ * `the Beast` and `and Jasper`, because the counting handed it phrases with
+ * the language still stuck to them. The count now drops what the book's own
+ * commonest words glue together, and the question asks about the risk instead
+ * of the category. A report made under version 2 is a report that looked at
+ * everything and was asked about the half that was never in danger.
+ *
  * Like `CODE_INDEX_VERSION`, it does NOT go into `cacheKey`: a translation was
  * not produced by this question, and correcting this question must not throw
  * the translation away.
  */
-export const CANDIDATES_VERSION = 2;
+export const CANDIDATES_VERSION = 3;
 
 export interface CacheKeyInput {
   /**

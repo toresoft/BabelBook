@@ -49,6 +49,8 @@ export interface CountOptions {
   maxWords?: number;
   minOccurrences?: number;
   limit?: number;
+  /** How many of the book's commonest words count as its closed class. */
+  commonWords?: number;
 }
 
 /** Long enough for `rabbit brush` and `needle in the green`, short enough not to count sentences. */
@@ -80,6 +82,30 @@ const MAX_PHRASES = 1500;
 /** Three, and the reason is in `examplesFor`. */
 const EXAMPLES = 3;
 
+/**
+ * How many of the book's own commonest words are treated as its furniture.
+ *
+ * Every language glues its phrases together with a few dozen words, and which
+ * ones they are is answered by the book itself: no dictionary, no tagger, no
+ * list to keep in ten languages. What the answer is used for is the whole
+ * point. Filtering *words* by this measure is the mistake this file already
+ * warns about — a novel about a man fishing a creek says `creek` more than
+ * almost anything, so the book's own frequency list throws its most important
+ * term away first. Filtering *phrases* by it is the opposite: `the Beast` and
+ * `and Jasper` are not terms, they are a term with the language stuck to it,
+ * and a rule minted on one fires wherever that grammar occurs.
+ *
+ * So it never touches a single word, and it strikes out any longer phrase
+ * built out of the furniture. `Grand Junction`, `rabbit brush` and `wind sock`
+ * are untouched: they are made of words this book does not lean on.
+ *
+ * And it only applies where it means something. A closed class is a small part
+ * of a vocabulary, not most of one: below a vocabulary three times its size —
+ * a page, a test fixture, a book of captions — there is no furniture to tell
+ * apart from the room, and nothing is struck out.
+ */
+const COMMON_WORDS = 30;
+
 const WORD = /[\p{L}\p{N}][\p{L}\p{N}'’\-]*/gu;
 
 /** The phrases the book repeats, most repeated first. */
@@ -90,6 +116,7 @@ export function countPhrases(
   const maxWords = options.maxWords ?? MAX_WORDS;
   const minOccurrences = options.minOccurrences ?? MIN_OCCURRENCES;
   const limit = options.limit ?? MAX_PHRASES;
+  const commonWords = options.commonWords ?? COMMON_WORDS;
 
   const occurrences = new Map<string, number>();
   const spread = new Map<string, { last: string; units: number }>();
@@ -136,9 +163,14 @@ export function countPhrases(
     }
   }
 
+  const furniture = commonest_words(occurrences, commonWords);
+
   const counted: CountedPhrase[] = [];
   for (const [key, count] of occurrences) {
     if (count < minOccurrences) continue;
+    // A phrase is struck out by the furniture it is built from; a word never
+    // is. See `COMMON_WORDS` for why the difference is the whole of it.
+    if (key.includes(" ") && key.split(" ").some((word) => furniture.has(word))) continue;
     counted.push({
       source: commonest(surfaces.get(key)!),
       occurrences: count,
@@ -188,6 +220,15 @@ export function examplesFor(
     const centre = Math.floor(at * band + band / 2);
     return found[Math.min(centre, found.length - 1)]!.source;
   });
+}
+
+/** The book's commonest single words, which is this language's closed class as this book uses it. */
+function commonest_words(occurrences: Map<string, number>, howMany: number): Set<string> {
+  const single = [...occurrences].filter(([key]) => !key.includes(" "));
+  if (single.length <= howMany * 3) return new Set();
+
+  single.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+  return new Set(single.slice(0, howMany).map(([key]) => key));
 }
 
 function words(phrase: string): number {

@@ -49,6 +49,34 @@ describe("countPhrases", () => {
     expect(countPhrases(units).find((phrase) => phrase.source === "elk")).toBeUndefined();
   });
 
+  /**
+   * Production break: the count handed the model `the Beast`, `the runway`,
+   * `and Jasper` and `The Dog`, and the phase minted `must` rules for all four
+   * — instructions pushed into every chunk that contains that grammar.
+   */
+  it("drops a phrase the book's commonest words glue together", () => {
+    const units = Array.from({ length: 6 }, () => unit("Not the Beast, the Beast again"));
+    const counted = countPhrases(units, { commonWords: 1 }).map((phrase) => phrase.source);
+
+    expect(counted).not.toContain("the Beast");
+    expect(counted).toContain("Beast");
+  });
+
+  /**
+   * The mistake the filter above is one word away from. A novel about a man
+   * fishing a creek says `creek` more than almost anything it says, so a book
+   * judged by its own frequency list loses its most important term first.
+   */
+  it("never strikes out a single word, however often the book says it", () => {
+    const units = Array.from({ length: 6 }, () => unit("creek creek creek and elk over there"));
+    expect(countPhrases(units, { commonWords: 1 }).map((p) => p.source)).toContain("creek");
+  });
+
+  it("keeps a phrase built of words the book does not lean on", () => {
+    const units = Array.from({ length: 4 }, () => unit("the the the rabbit brush the one two three"));
+    expect(countPhrases(units, { commonWords: 1 }).map((p) => p.source)).toContain("rabbit brush");
+  });
+
   it("cuts the list at the budget, keeping what the book repeats most", () => {
     const units = [
       ...Array.from({ length: 9 }, () => unit("elk")),

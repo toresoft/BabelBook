@@ -78,20 +78,37 @@ const DECIDE_MAX_CHARS = 6000;
  *
  * The model is asked to strike out, not to remember: the counting has already
  * been done, exactly, and what is left is the one question a count cannot
- * answer. A list this long is mostly the language's own furniture — `of the`,
- * `and then` — and saying so plainly is cheaper than any filter this project
- * could write, because the filters that work need a reference corpus and the
- * ones that do not throw away `creek`.
+ * answer.
+ *
+ * What it is asked is not the list of categories this phase used to ask for.
+ * On a real book, given `elk`, `creek`, `trout`, `sled` and `deer` in batches
+ * it answered, a model asked for "proper names, brands and technical terms"
+ * kept `hangar`, `runway`, `throttle` and every capitalised word, and dropped
+ * all five. It was not careless: none of the five is a name, a brand, or
+ * technical, and `elk` looks like the most ordinary word on the page. It is
+ * the one that came back as a moose.
+ *
+ * So the question is about the risk rather than the category, the risky kind
+ * is named second and named concretely, and the sentence a model needs in
+ * order to keep a common word is written down instead of implied.
  */
 function buildSiftPrompt(phrases: CountedPhrase[], input: ExtractInput): string {
   return [
     `You are preparing a ${languageName(input.sourceLanguage)} book`
       + ` for translation into ${languageName(input.targetLanguage)}.`,
     "Below is what this book repeats, counted, with the number of occurrences.",
-    "Most of it is ordinary language. Keep only the phrases a translator must",
-    "handle the same way every time: proper names, invented names, places,",
-    "brands, technical terms, and ordinary words whose everyday rendering would",
-    "be wrong in this book. Drop the rest.",
+    "Most of it is ordinary language and is not your concern.",
+    "",
+    "Keep a phrase when rendering it two different ways would damage the book.",
+    "Two kinds qualify, and the second is the kind that gets missed:",
+    "",
+    "- names this book invents or insists on: people, places, machines, brands;",
+    "- ordinary words whose obvious rendering is the wrong one here — an animal,",
+    "  a plant, a landform, a tool, a unit of measure, a part of a weapon or of",
+    "  an aircraft, a word this book uses in a sense of its own.",
+    "",
+    "A word can be perfectly common and still qualify: what has to be unobvious",
+    "is the rendering, not the word. Drop everything else.",
     "",
     "Answer in exactly this format and nothing else:",
     "",

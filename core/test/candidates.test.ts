@@ -122,6 +122,20 @@ describe("extractCandidates", () => {
     expect(backend.prompts[0]).toContain("elk");
   });
 
+  /**
+   * The question the sifting asks. On a real book the category list — "proper
+   * names, brands, technical terms" — kept the hangar and dropped `elk`,
+   * `creek`, `trout`, `sled` and `deer`, none of which is any of those three.
+   */
+  it("asks about the risk, and says a common word can carry it", async () => {
+    const backend = asked(keep, answer);
+    await extractCandidates({ units, backend, sourceLanguage: "en", targetLanguage: "it" });
+
+    const sift = backend.prompts[0]!;
+    expect(sift).toContain("rendering it two different ways would damage the book");
+    expect(sift).toContain("A word can be perfectly common and still qualify");
+  });
+
   it("shows three passages per term, from parts of the book that are far apart", async () => {
     const backend = asked(`KEEP 1\n[k:Rivendell]\nEND`, answer);
     await extractCandidates({ units, backend, sourceLanguage: "en", targetLanguage: "it" });
