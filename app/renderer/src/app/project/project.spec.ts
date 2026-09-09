@@ -25,6 +25,7 @@ const detail: ProjectDetail = {
   modelName: null,
   autoAcceptTerms: true,
   autoAcceptExclusions: true,
+  reasoningLevel: "off",
   actions: ["START"],
   tokens: { in: 0, out: 0, reasoning: 0 },
   cost: null,

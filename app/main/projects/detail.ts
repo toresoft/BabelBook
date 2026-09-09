@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { LayoutKind, ProjectDetail } from "../../shared/dto.ts";
+import { REASONING_LEVELS, type LayoutKind, type ProjectDetail, type ReasoningLevel } from "../../shared/dto.ts";
 import { coverUrl } from "../protocol.ts";
 import { makeMachineHost } from "../run/machine-host.ts";
 import { statesOf } from "../run/states.ts";
@@ -24,6 +24,7 @@ interface DetailRow {
   model_name: string | null;
   auto_accept_terms: number;
   auto_accept_exclusions: number;
+  reasoning_level: string;
   created_at: string;
   total: number;
   done: number;
@@ -50,6 +51,7 @@ export function projectDetail(db: DatabaseSync, projectId: string): ProjectDetai
     SELECT p.id, p.title, p.author, p.cover_file, p.description,
            p.source_language, p.target_language, p.state, p.layout, p.has_overlays,
            p.provider_id, p.model_id, p.auto_accept_terms, p.auto_accept_exclusions,
+           p.reasoning_level,
            p.created_at,
            (SELECT count(*) FROM unit u
              WHERE u.project_id = p.id
@@ -121,6 +123,10 @@ export function projectDetail(db: DatabaseSync, projectId: string): ProjectDetai
     modelName: row.model_name,
     autoAcceptTerms: row.auto_accept_terms === 1,
     autoAcceptExclusions: row.auto_accept_exclusions === 1,
+    // The choice as written, not as a run would resolve it: see the DTO.
+    reasoningLevel: REASONING_LEVELS.includes(row.reasoning_level as ReasoningLevel)
+      ? row.reasoning_level as ReasoningLevel
+      : "off",
     createdAt: row.created_at,
     // Asked of the machine, never derived from the state name.
     actions: makeMachineHost(db, projectId, {

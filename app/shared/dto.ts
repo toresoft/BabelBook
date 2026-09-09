@@ -98,6 +98,13 @@ export interface UpdateProjectRequest {
   /** What this book walks past without asking. Absent means "leave it". */
   autoAcceptTerms?: boolean;
   autoAcceptExclusions?: boolean;
+  /**
+   * How hard the model should think for this book. Absent means "leave it".
+   *
+   * A property of the project since 018: one model may serve a novel and a
+   * technical manual, and they are allowed to disagree about this.
+   */
+  reasoningLevel?: ReasoningLevel;
 }
 
 export interface ProjectSummary {
@@ -138,6 +145,13 @@ export interface ProjectDetail extends ProjectSummary {
    */
   autoAcceptTerms: boolean;
   autoAcceptExclusions: boolean;
+  /**
+   * The level this book asked for — the stored choice, not what a run will
+   * obey. The two differ when the chosen model declares no reasoning: the run
+   * resolves to `off` (see `projects/reasoning.ts`) while the choice stands,
+   * ready for the moment the project moves back to a model that thinks.
+   */
+  reasoningLevel: ReasoningLevel;
   actions: string[];
   tokens: { in: number; out: number; reasoning: number };
   /**

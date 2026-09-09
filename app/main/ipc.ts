@@ -275,7 +275,7 @@ export function buildHandlers(deps: IpcDeps): Handlers {
 
     "project.update": async ({
       id, targetLanguage, sourceLanguage, description, providerId, modelId,
-      autoAcceptTerms, autoAcceptExclusions,
+      autoAcceptTerms, autoAcceptExclusions, reasoningLevel,
     }) => {
       // The language decides the cache key, so it is not a label: changing it
       // makes every stored translation belong to another contract. Confirming
@@ -302,6 +302,7 @@ export function buildHandlers(deps: IpcDeps): Handlers {
                  model_id        = coalesce(?, model_id),
                  auto_accept_terms      = coalesce(?, auto_accept_terms),
                  auto_accept_exclusions = coalesce(?, auto_accept_exclusions),
+                 reasoning_level        = coalesce(?, reasoning_level),
                  state = CASE
                    WHEN state = 'needs-language' AND coalesce(?, source_language) IS NOT NULL
                      THEN 'ready' ELSE state END
@@ -310,6 +311,7 @@ export function buildHandlers(deps: IpcDeps): Handlers {
           providerId ?? null, modelId ?? null,
           autoAcceptTerms === undefined ? null : (autoAcceptTerms ? 1 : 0),
           autoAcceptExclusions === undefined ? null : (autoAcceptExclusions ? 1 : 0),
+          reasoningLevel ?? null,
           sourceLanguage ?? null, id);
 
         const after = deps.db.prepare("SELECT state FROM project WHERE id = ?").get(id) as { state: string };

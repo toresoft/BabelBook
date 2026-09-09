@@ -144,6 +144,24 @@ describe("projectDetail", () => {
     expect(projectDetail(db, "p1")!.modelName).toBe("claude-opus-5");
   });
 
+  it("carries the reasoning the project chose, not the one it will run under", () => {
+    const db = seeded();
+    db.prepare("INSERT INTO provider (id, name, route) VALUES ('pr1', 'Anthropic', 'anthropic')").run();
+    db.prepare(`
+      INSERT INTO provider_model (id, provider_id, model_id, capabilities)
+      VALUES ('m1', 'pr1', 'claude-haiku', ?)
+    `).run(JSON.stringify({ toolCall: true, reasoning: false, structuredOutput: true, attachment: false }));
+    db.prepare(`
+      UPDATE project SET provider_id = 'pr1', model_id = 'claude-haiku', reasoning_level = 'high'
+        WHERE id = 'p1'
+    `).run();
+
+    // Chosen `high` on a model that cannot think: the screen must still show
+    // `high`, because that is what the user asked for and what comes back the
+    // moment the project returns to a model that can.
+    expect(projectDetail(db, "p1")!.reasoningLevel).toBe("high");
+  });
+
   it("carries the last run's clock, so the column can say how long it took", () => {
     const db = seeded();
     // `seeded()` already leaves a run behind under id 'r1': these two carry

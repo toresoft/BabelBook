@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, vi } from "vitest";
 import { buildEpub } from "../../core/test/corpus/build.ts";
 import { EVENTS, INVOCATIONS, type LocalRuntime } from "../shared/channels.ts";
@@ -66,6 +67,10 @@ function fakeIpcMain() {
     },
   };
 }
+
+const levelOf = (db: DatabaseSync, id: string) =>
+  (db.prepare("SELECT reasoning_level AS level FROM project WHERE id = ?")
+    .get(id) as { level: string }).level;
 
 describe("the channel list", () => {
   it("has a handler for every declared invocation, and no handler for anything else", async () => {
@@ -250,6 +255,20 @@ describe("project.update", () => {
     const { deps: d } = await deps();
     await expect(buildHandlers(d)["project.update"]({ id: "ghost", targetLanguage: "fr" }))
       .rejects.toThrow();
+  });
+
+  it("writes the reasoning level a patch names", async () => {
+    const { db, handlers, project } = await created();
+    await handlers["project.update"]({ id: project.id, reasoningLevel: "max" });
+    expect(levelOf(db, project.id)).toBe("max");
+  });
+
+  /** Silence means "leave it", the same as every other field of the patch. */
+  it("leaves the reasoning level alone when the patch says nothing", async () => {
+    const { db, handlers, project } = await created();
+    await handlers["project.update"]({ id: project.id, reasoningLevel: "low" });
+    await handlers["project.update"]({ id: project.id, description: "another" });
+    expect(levelOf(db, project.id)).toBe("low");
   });
 });
 

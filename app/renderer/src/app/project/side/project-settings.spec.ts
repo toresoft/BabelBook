@@ -22,7 +22,7 @@ const detail = (over: Partial<ProjectDetail> = {}): ProjectDetail => ({
   createdAt: "2026-08-31T00:00:00.000Z", outputPath: null,
   description: null, hasOverlays: false,
   providerId: "pv1", modelId: "m1", providerName: "Acme", modelName: "M1",
-  autoAcceptTerms: true, autoAcceptExclusions: true,
+  autoAcceptTerms: true, autoAcceptExclusions: true, reasoningLevel: "off",
   actions: [], tokens: { in: 0, out: 0, reasoning: 0 }, cost: null,
   runStartedAt: null, runEndedAt: null, phases: [], finishedAt: null,
   ...over,
