@@ -17,9 +17,10 @@ import {
 } from "./catalog/service.ts";
 import { probeLocalRuntimes } from "./catalog/local.ts";
 import {
-  getProvider, providerNameOf, readKey, reasoningOf, refreshCatalogMetadata,
+  getProvider, providerNameOf, readKey, refreshCatalogMetadata,
   resolveProviderOptions, structuredAccepted, type Crypto,
 } from "./providers/store.ts";
+import { reasoningOf } from "./projects/reasoning.ts";
 import { loadMigrations, migrate, openDatabase } from "./db/open.ts";
 import { registerIpc, readSettings } from "./ipc.ts";
 import { appSink } from "./run/diagnostics.ts";
@@ -380,7 +381,7 @@ app.whenReady().then(async () => {
         options: resolveProviderOptions(
           name,
           row.options === null ? {} : JSON.parse(row.options) as Record<string, unknown>,
-          reasoningOf(db, row.providerId, row.modelId),
+          reasoningOf(db, projectId),
         ),
         name: name === row.route ? null : name,
         // Which of the two contracts this run will actually speak — the claim,

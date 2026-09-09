@@ -626,3 +626,30 @@ describe("a capability the endpoint refused", () => {
       .toBe(projectCacheKey(db, created.id, "openai-compatible:m1", "off", "schema", true));
   });
 });
+
+describe("where the run reads its reasoning", () => {
+  /**
+   * The key names the work, and the reasoning is part of what the work is. It
+   * used to be read from the model's row, which meant two books on one model
+   * could not disagree; now it comes from the book.
+   */
+  it("keys the run by the reasoning the project chose, not the model's", async () => {
+    const { db, id, runtime } = await running();
+    db.prepare("UPDATE provider_model SET capabilities = ?")
+      .run(JSON.stringify({ toolCall: true, reasoning: true, structuredOutput: false, attachment: false }));
+
+    db.prepare("UPDATE project SET reasoning_level = 'off' WHERE id = ?").run(id);
+    await runtime.pause(id);
+    await runtime.start(id);
+    const off = (db.prepare("SELECT cache_key AS key FROM project WHERE id = ?")
+      .get(id) as { key: string }).key;
+
+    db.prepare("UPDATE project SET reasoning_level = 'max' WHERE id = ?").run(id);
+    await runtime.pause(id);
+    await runtime.start(id);
+    const max = (db.prepare("SELECT cache_key AS key FROM project WHERE id = ?")
+      .get(id) as { key: string }).key;
+
+    expect(max).not.toBe(off);
+  });
+});

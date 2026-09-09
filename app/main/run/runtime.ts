@@ -17,8 +17,9 @@ import { configureEngineHost, startEngine } from "./engine-host.ts";
 import { makeMachineHost } from "./machine-host.ts";
 import { enterState, leaveState } from "./states.ts";
 import {
-  modelContextOf, modelPricesOf, reasoningOf, refuseCapability, structuredOf,
+  modelContextOf, modelPricesOf, refuseCapability, structuredOf,
 } from "../providers/store.ts";
+import { reasoningOf } from "../projects/reasoning.ts";
 import type { Workspace } from "../workspace.ts";
 import type { ProjectEvent } from "../../../core/workflow/project.machine.ts";
 
@@ -445,9 +446,10 @@ export function makeRunRuntime(deps: RunRuntimeDeps): RunRuntime {
     const contextWindowTokens = configured?.provider_id != null && configured.model_id != null
       ? modelContextOf(db, configured.provider_id, configured.model_id)
       : null;
-    const reasoning = configured?.provider_id != null && configured.model_id != null
-      ? reasoningOf(db, configured.provider_id, configured.model_id)
-      : "off";
+    // The book's own choice, resolved against what its model can actually do.
+    // It used to be the model's, which meant every project on that model had
+    // to agree with it.
+    const reasoning = reasoningOf(db, projectId);
 
     // The backend is resolved before the key, because the model it names is
     // part of the key: the same book translated by another model is other
