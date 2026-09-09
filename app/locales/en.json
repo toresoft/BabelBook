@@ -589,5 +589,6 @@
     "unauthorized": "The key was refused.",
     "unreachable": "The endpoint does not answer.",
     "bad-response": "The answer is not a model list."
-  }
+  },
+  "models": { "count": "{{shown}} of {{total}} models" }
 }

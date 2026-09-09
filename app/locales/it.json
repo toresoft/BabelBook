@@ -589,5 +589,6 @@
     "unauthorized": "La chiave è stata rifiutata.",
     "unreachable": "L'endpoint non risponde.",
     "bad-response": "La risposta non è un elenco di modelli."
-  }
+  },
+  "models": { "count": "{{shown}} di {{total}} modelli" }
 }

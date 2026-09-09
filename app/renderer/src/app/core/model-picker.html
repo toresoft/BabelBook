@@ -1,0 +1,47 @@
+<div class="picker" *transloco="let t">
+  <input
+    class="input picker__field"
+    type="text"
+    role="combobox"
+    autocomplete="off"
+    data-testid="model-field"
+    [attr.aria-expanded]="opened()"
+    [attr.aria-activedescendant]="opened() ? 'model-option-' + active() : null"
+    [value]="text()"
+    (focus)="open()"
+    (input)="filter($any($event.target).value)"
+    (blur)="dismiss()"
+    (keydown.arrowdown)="$event.preventDefault(); move(1)"
+    (keydown.arrowup)="$event.preventDefault(); move(-1)"
+    (keydown.enter)="$event.preventDefault(); take()"
+    (keydown.escape)="dismiss()" />
+
+  @if (opened()) {
+    <ul class="picker__list" role="listbox">
+      @for (model of shown(); track model.id; let i = $index) {
+        <!-- mousedown, not click: blur fires first and would close the list
+             out from under the pointer. -->
+        <li
+          class="picker__row"
+          role="option"
+          [id]="'model-option-' + i"
+          [class.picker__row--active]="i === active()"
+          [attr.aria-selected]="model.id === modelId()"
+          [attr.data-model-id]="model.id"
+          data-testid="model-option"
+          (mousedown)="$event.preventDefault(); pick(model.id)">
+          <span class="picker__name">{{ model.displayName || model.id }}</span>
+          <span class="picker__id">{{ model.id }}</span>
+          <!-- Prices only where the catalogue declared them: half a price is
+               no price, and an invented one reads like a promise. -->
+          @if (model.priceIn !== null && model.priceOut !== null) {
+            <span class="picker__price">{{ model.priceIn }} / {{ model.priceOut }}</span>
+          }
+        </li>
+      }
+      <li class="picker__count" data-testid="model-count">
+        {{ t('models.count', { shown: shown().length, total: models().length }) }}
+      </li>
+    </ul>
+  }
+</div>
