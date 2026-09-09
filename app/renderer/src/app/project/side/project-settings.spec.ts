@@ -65,6 +65,19 @@ describe("ProjectSettings", () => {
     });
   });
 
+  /** The picker is the model control now: the graft is alive, not just wired. */
+  it("chooses the model through the picker", async () => {
+    const { fixture } = mount();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const picker = fixture.nativeElement.querySelector("[data-testid=edit-model]");
+    const field = picker.querySelector("[data-testid=model-field]") as HTMLInputElement;
+    expect(field).not.toBeNull();
+    // The field is a view of the choice: it reads the model the project runs.
+    expect(field.value).toBe("M1");
+  });
+
   /**
    * The level is the book's own: it arrives with the project, stands in the
    * control, and leaves again inside the same `project.update` as the rest.

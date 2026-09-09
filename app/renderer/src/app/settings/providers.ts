@@ -7,6 +7,7 @@ import type {
 import { POPULAR } from "../../../../main/catalog/popular.js";
 import { tell } from "../core/failure";
 import { IpcService } from "../core/ipc.service";
+import { ModelPicker } from "../core/model-picker";
 
 /**
  * A provider being connected.
@@ -86,7 +87,7 @@ const BLANK: Draft = {
 @Component({
   selector: "bb-providers",
   standalone: true,
-  imports: [FormsModule, TranslocoDirective],
+  imports: [FormsModule, ModelPicker, TranslocoDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./providers.html",
   styleUrl: "./providers.css",

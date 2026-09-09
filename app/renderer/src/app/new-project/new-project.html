@@ -87,12 +87,11 @@
     @if (chosenProvider(); as provider) {
       <label>
         {{ t('newProject.model') }}
-        <select class="select" data-testid="model" [ngModel]="modelId()"
-                (ngModelChange)="pickModel($event)">
-          @for (model of provider.models; track model.id) {
-            <option [value]="model.id">{{ model.displayName }}</option>
-          }
-        </select>
+        <bb-model-picker
+          data-testid="model"
+          [models]="provider.models"
+          [modelId]="modelId()"
+          (chosen)="pickModel($event)" />
       </label>
     }
 

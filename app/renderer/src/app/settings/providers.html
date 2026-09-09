@@ -41,15 +41,12 @@
 
             <div class="provider__actions">
               @if (provider.models.length > 0) {
-                <select
-                  class="select"
+                <bb-model-picker
+                  class="provider__model"
                   [attr.data-testid]="'verify-model-' + provider.id"
-                  [ngModel]="modelFor(provider)"
-                  (ngModelChange)="chooseModel(provider, $event)">
-                  @for (model of provider.models; track model.id) {
-                    <option [value]="model.id">{{ model.displayName || model.id }}</option>
-                  }
-                </select>
+                  [models]="provider.models"
+                  [modelId]="modelFor(provider)"
+                  (chosen)="chooseModel(provider, $event)" />
                 <button
                   type="button"
                   class="btn"

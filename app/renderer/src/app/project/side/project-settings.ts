@@ -11,6 +11,7 @@ import {
 } from "../../../../../shared/dto.js";
 import { IpcService } from "../../core/ipc.service";
 import { TARGET_LANGUAGES } from "../../core/languages";
+import { ModelPicker } from "../../core/model-picker";
 import { Detail } from "../detail";
 
 /**
@@ -27,7 +28,7 @@ import { Detail } from "../detail";
 @Component({
   selector: "bb-project-settings",
   standalone: true,
-  imports: [Detail, FormsModule, TranslocoDirective],
+  imports: [Detail, FormsModule, ModelPicker, TranslocoDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./project-settings.html",
   styleUrl: "./project-settings.css",

@@ -659,6 +659,21 @@ describe("Providers", () => {
       .toContain(catalog.providers["connectedTitle"]);
   });
 
+  /**
+   * The Verify row chooses its model through the picker now, and the field is
+   * a view of the choice: it names the model the row would test.
+   */
+  it("chooses the model to verify through the picker", async () => {
+    const { fixture } = mount(bridge({ "providers.list": [saved] }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const picker = fixture.nativeElement.querySelector("[data-testid=verify-model-p1]");
+    const field = picker.querySelector("[data-testid=model-field]") as HTMLInputElement;
+    expect(field).not.toBeNull();
+    expect(field.value).toBe("Acme Mini");
+  });
+
   it("says nothing of connected providers when there are none", async () => {
     const { fixture } = mount();
     await fixture.whenStable();

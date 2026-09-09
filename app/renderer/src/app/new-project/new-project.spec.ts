@@ -235,6 +235,17 @@ describe("NewProject", () => {
       .toMatchObject({ providerId: "pv1", modelId: "m1" });
   });
 
+  /** The picker is the model control now: the graft is alive, not just wired. */
+  it("chooses the model through the picker", async () => {
+    const { fixture } = mount();
+    await chosen(fixture);
+    fixture.componentInstance.pickProvider("pv1");
+    fixture.detectChanges();
+
+    const picker = fixture.nativeElement.querySelector("[data-testid=model]");
+    expect(picker.querySelector("[data-testid=model-field]")).not.toBeNull();
+  });
+
   it("does not offer 'no provider' any more", async () => {
     const { fixture } = mount();
     await chosen(fixture);
