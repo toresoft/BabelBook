@@ -30,7 +30,7 @@ const acme = {
   name: "Acme", route: "acme", baseUrl: "https://api.acme.test/v1",
   headers: {}, options: {}, catalogId: null, catalogAt: null,
   models: [{ id: "m1", displayName: "M1", contextWindow: 128_000, priceIn: 1, priceOut: 5,
-    capabilities: null, reasoningLevel: null }],
+    capabilities: null }],
 };
 
 /** A catalogue entry for Acme, as a refresh would carry it. */
@@ -118,11 +118,11 @@ describe("providers", () => {
     createProvider(d, crypto, { ...acme, models: [
       {
         id: "m1", displayName: "M1", contextWindow: null, priceIn: 1, priceOut: 5,
-        capabilities: null, reasoningLevel: null,
+        capabilities: null,
       },
       {
         id: "m2", displayName: "m2", contextWindow: null, priceIn: null, priceOut: null,
-        capabilities: null, reasoningLevel: null,
+        capabilities: null,
       },
     ] });
 
@@ -149,12 +149,10 @@ describe("the catalogue binding", () => {
         {
           id: "m1", displayName: "M1", contextWindow: 128_000, priceIn: 1, priceOut: 5,
           capabilities: { toolCall: true, reasoning: false, structuredOutput: true, attachment: false },
-          reasoningLevel: null,
         },
         {
           id: "m2", displayName: "m2", contextWindow: null, priceIn: null, priceOut: null,
           capabilities: null,
-          reasoningLevel: null,
         },
       ],
     });
@@ -162,12 +160,10 @@ describe("the catalogue binding", () => {
       {
         id: "m1", displayName: "M1", contextWindow: 128_000, priceIn: 1, priceOut: 5,
         capabilities: { toolCall: true, reasoning: false, structuredOutput: true, attachment: false },
-        reasoningLevel: null,
       },
       {
         id: "m2", displayName: "m2", contextWindow: null, priceIn: null, priceOut: null,
         capabilities: null,
-        reasoningLevel: null,
       },
     ]);
   });
@@ -181,11 +177,11 @@ describe("the catalogue binding", () => {
       models: [
         {
           id: "m1", displayName: "m1", contextWindow: null, priceIn: null, priceOut: null,
-          capabilities: null, reasoningLevel: null,
+          capabilities: null,
         },
         {
           id: "m2", displayName: "m2", contextWindow: null, priceIn: null, priceOut: null,
-          capabilities: null, reasoningLevel: null,
+          capabilities: null,
         },
       ],
     });
@@ -198,11 +194,10 @@ describe("the catalogue binding", () => {
       {
         id: "m1", displayName: "M1", contextWindow: 128_000, priceIn: 1, priceOut: 5,
         capabilities: { toolCall: true, reasoning: false, structuredOutput: true, attachment: false },
-        reasoningLevel: null,
       },
       {
         id: "m2", displayName: "m2", contextWindow: null, priceIn: null, priceOut: null,
-        capabilities: null, reasoningLevel: null,
+        capabilities: null,
       },
     ]);
     expect(readKey(d, crypto, p.id)).toBe("sk-secret");
@@ -214,7 +209,7 @@ describe("the catalogue binding", () => {
       ...acme, catalogId: null, catalogAt: null,
       models: [{
         id: "m1", displayName: "M1", contextWindow: null, priceIn: null, priceOut: null,
-        capabilities: null, reasoningLevel: null,
+        capabilities: null,
       }],
     });
 

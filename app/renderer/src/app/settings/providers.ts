@@ -302,7 +302,7 @@ export class Providers implements OnDestroy {
       // What the running server serves, which no catalogue can know.
       models: runtime.models.map((id) => ({
         id, displayName: id, contextWindow: null, priceIn: null, priceOut: null,
-        capabilities: null, reasoningLevel: null,
+        capabilities: null,
       })),
       needsUrl: false,
       needsKey: false,

@@ -24,7 +24,6 @@ export function enrichModels(ids: string[], entry: CatalogProvider | null): Prov
         structuredOutput: known.structuredOutput,
         attachment: known.attachment,
       },
-      reasoningLevel: null,
     };
   });
 }

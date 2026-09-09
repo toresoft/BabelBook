@@ -29,7 +29,7 @@ function bridge(answers: Record<string, unknown> = {}) {
         id: "pv1", name: "Acme", route: "acme", baseUrl: null, headers: {}, options: {},
         catalogId: null, catalogAt: null, hasKey: true,
         models: [{ id: "m1", displayName: "M1", contextWindow: null, priceIn: null,
-                   priceOut: null, capabilities: null, reasoningLevel: null }],
+                   priceOut: null, capabilities: null }],
       }];
     }
     return undefined;

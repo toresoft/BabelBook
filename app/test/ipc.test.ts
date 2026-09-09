@@ -344,7 +344,7 @@ describe("the provider channels", () => {
       name: "Acme", route: "openai-compatible", baseUrl: "https://api.acme.test/v1",
       headers: {}, options: {}, catalogId: null, catalogAt: null,
       models: [{ id: "m1", displayName: "M1", contextWindow: 128_000, priceIn: 1, priceOut: 5,
-        capabilities: null, reasoningLevel: null }],
+        capabilities: null }],
       ...(apiKey === null ? {} : { apiKey }),
     });
     return { deps: d, handlers, created };
@@ -393,7 +393,7 @@ describe("the provider channels", () => {
     const updated = await handlers["provider.update"]({
       id: created.id,
       models: [{ id: "m2", displayName: "M2", contextWindow: null, priceIn: null, priceOut: null,
-        capabilities: null, reasoningLevel: null }],
+        capabilities: null }],
     });
 
     expect(updated.models.map((model) => model.id)).toEqual(["m2"]);

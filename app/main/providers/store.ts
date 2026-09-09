@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { REASONING_LEVELS, type ReasoningLevel } from "../../shared/dto.ts";
+import type { ReasoningLevel } from "../../shared/dto.ts";
 import type {
   ModelCapabilities, Provider, ProviderInput, ProviderModel, ProviderPatch, ProviderPreset,
 } from "../../shared/dto.ts";
@@ -57,7 +57,6 @@ interface ModelRow {
   price_in: number | null;
   price_out: number | null;
   capabilities: string | null;
-  reasoning_level: string | null;
 }
 
 function parseJson<T>(text: string | null, fallback: T): T {
@@ -98,16 +97,14 @@ function writeModels(db: DatabaseSync, providerId: string, models: ProviderModel
   db.prepare("DELETE FROM provider_model WHERE provider_id = ?").run(providerId);
   const insert = db.prepare(`
     INSERT INTO provider_model (id, provider_id, model_id, display_name,
-                                context_window, price_in, price_out, capabilities,
-                                reasoning_level)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                context_window, price_in, price_out, capabilities)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `);
   for (const model of models) {
     insert.run(
       randomUUID(), providerId, model.id, model.displayName,
       model.contextWindow, model.priceIn, model.priceOut,
       model.capabilities === null ? null : JSON.stringify(model.capabilities),
-      model.reasoningLevel ?? null,
     );
   }
 }
@@ -118,8 +115,7 @@ function modelsOf(db: DatabaseSync, providerIds: string[]): Map<string, Provider
   if (providerIds.length === 0) return byProvider;
 
   const rows = db.prepare(`
-    SELECT provider_id, model_id, display_name, context_window, price_in, price_out, capabilities,
-           reasoning_level
+    SELECT provider_id, model_id, display_name, context_window, price_in, price_out, capabilities
       FROM provider_model
      ORDER BY provider_id, rowid
   `).all() as unknown as ModelRow[];
@@ -134,9 +130,6 @@ function modelsOf(db: DatabaseSync, providerIds: string[]): Map<string, Provider
       priceIn: row.price_in,
       priceOut: row.price_out,
       capabilities: capabilitiesOf(row.capabilities),
-      reasoningLevel: REASONING_LEVELS.includes(row.reasoning_level as ReasoningLevel)
-        ? row.reasoning_level as ReasoningLevel
-        : null,
     });
   }
   return byProvider;

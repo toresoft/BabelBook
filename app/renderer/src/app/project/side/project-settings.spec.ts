@@ -10,10 +10,9 @@ const provider: Provider = {
   catalogId: null, catalogAt: null, hasKey: true,
   models: [
     { id: "m1", displayName: "M1", contextWindow: null, priceIn: null, priceOut: null,
-      capabilities: { toolCall: true, reasoning: true, structuredOutput: true, attachment: false },
-      reasoningLevel: null },
+      capabilities: { toolCall: true, reasoning: true, structuredOutput: true, attachment: false } },
     { id: "m2", displayName: "M2", contextWindow: null, priceIn: null, priceOut: null,
-      capabilities: null, reasoningLevel: null },
+      capabilities: null },
   ],
 };
 
