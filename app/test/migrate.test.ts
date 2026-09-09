@@ -57,7 +57,7 @@ describe("migrate", () => {
       .toEqual([
         "011-model-reasoning", "012-model-reasoning-level", "013-machinery-not-a-unit",
         "014-project-state", "015-project-auto-accept", "016-endpoint-refusals",
-        "017-observed-terms",
+        "017-observed-terms", "018-project-reasoning",
       ]);
 
     const rows = db.prepare("SELECT id, options FROM provider ORDER BY id").all() as
@@ -104,7 +104,7 @@ describe("migrate", () => {
     expect(migrate(db, migrations).applied)
       .toEqual([
         "013-machinery-not-a-unit", "014-project-state", "015-project-auto-accept",
-        "016-endpoint-refusals", "017-observed-terms",
+        "016-endpoint-refusals", "017-observed-terms", "018-project-reasoning",
       ]);
 
     const rows = db.prepare("SELECT id FROM unit ORDER BY ordinal").all() as Array<{ id: string }>;
@@ -124,7 +124,7 @@ describe("migrate", () => {
 
     expect(migrate(db, migrations).applied)
       .toEqual(["014-project-state", "015-project-auto-accept", "016-endpoint-refusals",
-        "017-observed-terms"]);
+        "017-observed-terms", "018-project-reasoning"]);
     expect(db.prepare(`
       SELECT project_id, kind, name, entered_at, left_at
         FROM project_state WHERE project_id = 'p1'
@@ -148,7 +148,8 @@ describe("migrate", () => {
     db.prepare("INSERT INTO setting (key, value) VALUES ('autoAcceptTerms', 'true')").run();
 
     expect(migrate(db, migrations).applied)
-      .toEqual(["015-project-auto-accept", "016-endpoint-refusals", "017-observed-terms"]);
+      .toEqual(["015-project-auto-accept", "016-endpoint-refusals", "017-observed-terms",
+        "018-project-reasoning"]);
 
     // The row said true, so both books keep walking past the terms gate. The
     // exclusions row was absent, and absent is how readSettings spelled false:
@@ -200,12 +201,89 @@ describe("migrate", () => {
       JSON.stringify({ toolCall: true, structuredOutput: true }),
     );
 
-    expect(migrate(db, migrations).applied).toEqual(["016-endpoint-refusals", "017-observed-terms"]);
+    expect(migrate(db, migrations).applied).toEqual(["016-endpoint-refusals", "017-observed-terms",
+      "018-project-reasoning"]);
 
     expect(db.prepare("SELECT model_id, refused FROM provider_model ORDER BY id").all()).toEqual([
       { model_id: "refused", refused: '{"structuredOutput":true}' },
       { model_id: "claimed", refused: null },
       { model_id: "silent", refused: null },
     ]);
+  });
+});
+
+/**
+ * The move that must not rename anybody's work: the level a project runs
+ * under today is what `reasoningOf` resolves from its model, and NULL there
+ * already resolves to "off". Carrying that resolved value onto the project
+ * keeps every cache key exactly where it was.
+ */
+describe("the reasoning level becomes the project's own", () => {
+  const seed = (db: ReturnType<typeof openDatabase>, level: string | null) => {
+    db.prepare(`
+      INSERT INTO provider (id, name, route) VALUES ('pv', 'Acme', 'acme')
+    `).run();
+    db.prepare(`
+      INSERT INTO provider_model (id, provider_id, model_id, reasoning_level)
+      VALUES ('pm', 'pv', 'm1', ?)
+    `).run(level);
+    db.prepare(`
+      INSERT INTO project (id, filename, title, workspace_path, source_sha256,
+                           created_at, target_language, state, provider_id, model_id)
+      VALUES ('p1', 'a.epub', 'A Book', '/w/p1', 'sha', '2026-09-09T00:00:00.000Z',
+              'it', 'ready', 'pv', 'm1')
+    `).run();
+  };
+
+  const upTo = (db: ReturnType<typeof openDatabase>, id: string) =>
+    migrate(db, loadMigrations("app/main/db/migrations").filter((m) => m.id < id));
+
+  const levelOf = (db: ReturnType<typeof openDatabase>) =>
+    (db.prepare("SELECT reasoning_level AS level FROM project WHERE id = 'p1'")
+      .get() as { level: string }).level;
+
+  it("carries a chosen level onto the project that used it", () => {
+    const db = openDatabase(":memory:");
+    upTo(db, "018-project-reasoning");
+    seed(db, "high");
+    migrate(db, loadMigrations("app/main/db/migrations"));
+    expect(levelOf(db)).toBe("high");
+  });
+
+  /** NULL meant "not chosen", which the runtime has always read as off. */
+  it("writes off where the model had chosen nothing", () => {
+    const db = openDatabase(":memory:");
+    upTo(db, "018-project-reasoning");
+    seed(db, null);
+    migrate(db, loadMigrations("app/main/db/migrations"));
+    expect(levelOf(db)).toBe("off");
+  });
+
+  /** A project whose provider vanished still has to land on something. */
+  it("writes off when no model row answers for the project", () => {
+    const db = openDatabase(":memory:");
+    upTo(db, "018-project-reasoning");
+    db.prepare(`
+      INSERT INTO project (id, filename, title, workspace_path, source_sha256,
+                           created_at, target_language, state)
+      VALUES ('p1', 'a.epub', 'A Book', '/w/p1', 'sha', '2026-09-09T00:00:00.000Z',
+              'it', 'ready')
+    `).run();
+    migrate(db, loadMigrations("app/main/db/migrations"));
+    expect(levelOf(db)).toBe("off");
+  });
+
+  it("refuses a level that is not one of the four", () => {
+    const db = openDatabase(":memory:");
+    migrate(db, loadMigrations("app/main/db/migrations"));
+    // A CHECK is only judged on rows the statement touches, so there has to be
+    // a book to write to before the constraint can say no.
+    db.prepare(`
+      INSERT INTO project (id, filename, title, workspace_path, source_sha256,
+                           created_at, target_language, state)
+      VALUES ('p1', 'a.epub', 'A Book', '/w/p1', 'sha', '2026-09-09T00:00:00.000Z',
+              'it', 'ready')
+    `).run();
+    expect(() => db.prepare("UPDATE project SET reasoning_level = 'some'").run()).toThrow();
   });
 });
