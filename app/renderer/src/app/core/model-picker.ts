@@ -14,6 +14,8 @@ import type { ProviderModel } from "../../../../shared/dto.js";
  * The filtering is here and not in the main process because `providers.list`
  * has already handed the renderer every model: a round trip would fetch what
  * is in hand, and add a latency to something that answers on each keystroke.
+ * Typing opens the list too, so a query can never sit in the field while the
+ * choices stay hidden.
  *
  * The order is this component's too. `modelsOf` returns them in the order the
  * endpoint declared, which is a fact about the endpoint worth keeping; sorting
@@ -69,13 +71,24 @@ export class ModelPicker {
     this.active.set(0);
   }
 
+  /**
+   * Typing narrows, and opens: a query is a request to choose, never free
+   * text. The signal is set directly rather than through `open()`, which
+   * would clear the query the keystroke just wrote.
+   */
   filter(text: string): void {
+    this.opened.set(true);
     this.query.set(text);
     // The highlight cannot outlive the list it pointed into.
     this.active.set(0);
   }
 
   move(by: number): void {
+    // An arrow on a closed list is a request to see it, not to walk it.
+    if (!this.opened()) {
+      this.open();
+      return;
+    }
     const last = this.shown().length - 1;
     if (last < 0) return;
     this.active.set(Math.min(Math.max(this.active() + by, 0), last));
@@ -83,6 +96,8 @@ export class ModelPicker {
 
   /** Choosing closes it; the parent decides what the choice means. */
   take(): void {
+    // Enter while closed chooses nothing: nothing is on screen to have chosen.
+    if (!this.opened()) return;
     const model = this.shown()[this.active()];
     if (model === undefined) return;
     this.opened.set(false);

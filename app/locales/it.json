@@ -491,9 +491,6 @@
     "deleteProvider": {
       "message": "Disconnettere «{{name}}»? Anche la sua chiave cifrata verrà rimossa."
     },
-    "reasoningChange": {
-      "message": "Cambiare il ragionamento di «{{model}}» su «{{name}}»? Le traduzioni già fatte con questo modello erano legate all'impostazione precedente e verranno rifatte."
-    },
     "contractChange": {
       "message": "Cambiare modello o lingua di «{{title}}»? Le {{done}} unità già tradotte erano legate alla configurazione precedente: restano sul disco, ma smetteranno di contare."
     },

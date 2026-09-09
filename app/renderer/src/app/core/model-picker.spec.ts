@@ -125,4 +125,39 @@ describe("ModelPicker", () => {
     expect(field(fixture).value).toBe("GPT-5");
     expect(emitted).toEqual([]);
   });
+
+  /**
+   * Escape leaves the focus in the field, so typing goes on — and it must
+   * reopen the list. `filter()` is called directly, without the `open()` the
+   * helper adds: that call is what the bug let stand in for.
+   */
+  it("reopens the list when typing after a dismissal", async () => {
+    const fixture = await mount("openai/gpt-5");
+
+    fixture.componentInstance.open();
+    fixture.componentInstance.filter("claude sonn");
+    fixture.componentInstance.dismiss();
+    fixture.detectChanges();
+    expect(rows(fixture)).toEqual([]);
+
+    fixture.componentInstance.filter("gpt");
+    fixture.detectChanges();
+    expect(rows(fixture)).toEqual(["openai/gpt-5"]);
+  });
+
+  /** Enter only ever chooses what is on screen. */
+  it("emits nothing when Enter lands while the list is closed", async () => {
+    const fixture = await mount("openai/gpt-5");
+    const emitted: string[] = [];
+    fixture.componentInstance.chosen.subscribe((id: string) => emitted.push(id));
+
+    fixture.componentInstance.open();
+    fixture.componentInstance.move(1);
+    fixture.componentInstance.take();
+    expect(emitted).toEqual(["anthropic/claude-sonnet-4.5"]);
+
+    // The choosing Enter closed the list; focus stays in the field.
+    fixture.componentInstance.take();
+    expect(emitted).toEqual(["anthropic/claude-sonnet-4.5"]);
+  });
 });

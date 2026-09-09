@@ -215,9 +215,9 @@ describe("migrate", () => {
 
 /**
  * The move that must not rename anybody's work: the level a project runs
- * under today is what `reasoningOf` resolves from its model, and NULL there
- * already resolves to "off". Carrying that resolved value onto the project
- * keeps every cache key exactly where it was.
+ * under today is what the old, model-based resolution read from its model,
+ * and NULL there already resolves to "off". Carrying that resolved value
+ * onto the project keeps every cache key exactly where it was.
  */
 describe("the reasoning level becomes the project's own", () => {
   const seed = (db: ReturnType<typeof openDatabase>, level: string | null) => {

@@ -42,7 +42,6 @@
             <div class="provider__actions">
               @if (provider.models.length > 0) {
                 <bb-model-picker
-                  class="provider__model"
                   [attr.data-testid]="'verify-model-' + provider.id"
                   [models]="provider.models"
                   [modelId]="modelFor(provider)"
