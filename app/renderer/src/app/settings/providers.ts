@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, OnDestroy, signal } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { TranslocoDirective, TranslocoService } from "@jsverse/transloco";
-import { REASONING_LEVELS, type ReasoningLevel } from "../../../../shared/dto.js";
 import type {
   CatalogEntry, CatalogState, LocalRuntime, Provider, ProviderModel, ProviderPreset, VerifyCode,
 } from "../../../../shared/dto.js";
@@ -514,66 +513,6 @@ export class Providers implements OnDestroy {
 
   chooseModel(provider: Provider, modelId: string): void {
     this.chosenModel.update((chosen) => ({ ...chosen, [provider.id]: modelId }));
-  }
-
-  /** The model the card's select points at, or null when the list has none. */
-  #chosen(provider: Provider): ProviderModel | null {
-    const id = this.modelFor(provider);
-    return provider.models.find((model) => model.id === id) ?? null;
-  }
-
-  /**
-   * The model the card's select points at, when it can reason: the switch
-   * exists only for a model that has something to switch. Null for every
-   * other choice — and for the models that declare no capabilities at all,
-   * because an unknown is not a yes.
-   */
-  canReason(provider: Provider): ProviderModel | null {
-    const chosen = this.#chosen(provider);
-    return chosen?.capabilities?.reasoning === true ? chosen : null;
-  }
-
-  readonly reasoningLevels = REASONING_LEVELS;
-
-  /**
-   * What the control shows: the chosen model's own choice, with an unchosen
-   * one reading as off — the same way the run reads it.
-   */
-  reasoningOf(provider: Provider): ReasoningLevel {
-    return this.#chosen(provider)?.reasoningLevel ?? "off";
-  }
-
-  /**
-   * Asks before it writes, because the write costs more than it seems: the
-   * reasoning choice is part of the cache key, so a flip throws away every
-   * translation already made with that model. The question names the model
-   * and its provider, and a refusal leaves everything — the store and the
-   * switch — exactly as it was.
-   */
-  async setReasoning(provider: Provider, event: Event): Promise<void> {
-    const control = event.target as HTMLSelectElement;
-    const model = this.#chosen(provider);
-    if (model === null) return;
-    const level = control.value as ReasoningLevel;
-    const { confirmed } = await this.#ipc.invoke("ui.confirm", {
-      kind: "reasoningChange",
-      detail: { name: provider.name, model: model.displayName || model.id },
-    });
-    if (!confirmed) {
-      // A refused change must not leave the control saying what was just said
-      // no to. The `[value]` binding cannot do it — its value did not change,
-      // so nothing is written back — and the event's own target is the one
-      // element that needs putting right.
-      control.value = this.reasoningOf(provider);
-      return;
-    }
-
-    await this.#ipc.invoke("provider.setReasoning", {
-      providerId: provider.id,
-      modelId: model.id,
-      level,
-    });
-    await this.reload();
   }
 
   /**

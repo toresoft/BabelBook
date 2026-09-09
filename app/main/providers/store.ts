@@ -382,27 +382,6 @@ export function resolveProviderOptions(
   return resolved;
 }
 
-/** The resolved runtime choice: an unchosen model reasons not at all. */
-export function reasoningOf(db: DatabaseSync, providerId: string, modelId: string): ReasoningLevel {
-  const row = db.prepare(`
-    SELECT reasoning_level FROM provider_model
-     WHERE provider_id = ? AND model_id = ?
-  `).get(providerId, modelId) as { reasoning_level: string | null } | undefined;
-  return REASONING_LEVELS.includes(row?.reasoning_level as ReasoningLevel)
-    ? row!.reasoning_level as ReasoningLevel
-    : "off";
-}
-
-/** Persists the user's choice; null restores the distinct unchosen state. */
-export function setReasoning(
-  db: DatabaseSync, providerId: string, modelId: string, level: ReasoningLevel | null,
-): void {
-  db.prepare(`
-    UPDATE provider_model SET reasoning_level = ?
-     WHERE provider_id = ? AND model_id = ?
-  `).run(level, providerId, modelId);
-}
-
 /**
  * The prices a project's model carries, for pricing a run at its own moment.
  *

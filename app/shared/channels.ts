@@ -1,7 +1,7 @@
 import type {
   CatalogEntry, CatalogState, CreatedProject, CreateProjectRequest, ExclusionGroup, GlossaryView,
   InvalidationPreview, LogLine, ProjectSummary,
-  Provider, ProviderInput, ProviderModel, ProviderPatch, ProviderPreset, ReasoningLevel,
+  Provider, ProviderInput, ProviderModel, ProviderPatch, ProviderPreset,
   RunPhase, Settings, TermRow,
   TermRule, ProjectDetail, Report, UnitQuery, UnitRow, UpdateProjectRequest, VerifyOutcome, LocalRuntime,
 } from "./dto.ts";
@@ -159,10 +159,6 @@ export interface Invocations {
   "provider.create": { req: ProviderInput; res: Provider };
   "provider.update": { req: ProviderPatch & { id: string }; res: Provider };
   "provider.delete": { req: { id: string }; res: void };
-  "provider.setReasoning": {
-    req: { providerId: string; modelId: string; level: ReasoningLevel | null };
-    res: void;
-  };
   "provider.verify": { req: { providerId: string; modelId: string }; res: VerifyOutcome };
   /** Asks the machine itself which local runtimes are running right now. */
   "local.runtimes": { req: undefined; res: LocalRuntime[] };
@@ -236,7 +232,7 @@ export const INVOCATIONS = [
   "glossary.importFile", "glossary.exportFile",
   "report.get", "file.open", "file.reveal",
   "providers.list", "providers.presets",
-  "provider.create", "provider.update", "provider.delete", "provider.setReasoning", "provider.verify",
+  "provider.create", "provider.update", "provider.delete", "provider.verify",
   "local.runtimes",
   "catalog.search", "catalog.models", "provider.discover", "catalog.state",
   "catalog.refresh", "catalog.importFile",

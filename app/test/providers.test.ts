@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { loadMigrations, migrate, openDatabase } from "../main/db/open.ts";
 import {
   createProvider, deleteProvider, getProvider, listProviders, modelPricesOf, PRESETS, readKey,
-  providerNameOf, reasoningOf, reasoningOptions, refreshCatalogMetadata, resolveProviderOptions,
-  refuseCapability, routeDefaults, setReasoning, structuredAccepted, structuredOf, updateProvider,
+  providerNameOf, reasoningOptions, refreshCatalogMetadata, resolveProviderOptions,
+  refuseCapability, routeDefaults, structuredAccepted, structuredOf, updateProvider,
 } from "../main/providers/store.ts";
 import type { Catalog, CatalogProvider } from "../main/catalog/shape.ts";
 
@@ -342,40 +342,6 @@ describe("the reasoning options of a provider", () => {
     expect(resolveProviderOptions("google", {
       google: { safetySettings: [], thinkingConfig: { thinkingBudget: 4096 } },
     }, "high")).toEqual({ google: { safetySettings: [] } });
-  });
-});
-
-describe("the reasoning of a model", () => {
-  /**
-   * Off, until someone says otherwise. Translation gains nothing from
-   * reasoning and loses the output budget to it: the chunk comes back empty
-   * with `finishReason: "length"`, every unit in it falls back to the source,
-   * and the call is billed in full.
-   */
-  it("is off when nothing was chosen", () => {
-    const d = db();
-    const provider = createProvider(d, crypto, { ...acme, apiKey: "k" });
-    expect(reasoningOf(d, provider.id, "m1")).toBe("off");
-  });
-
-  it("is the strength that was chosen once one was", () => {
-    const d = db();
-    const provider = createProvider(d, crypto, { ...acme, apiKey: "k" });
-    for (const level of ["low", "high", "max", "off"] as const) {
-      setReasoning(d, provider.id, "m1", level);
-      expect(reasoningOf(d, provider.id, "m1")).toBe(level);
-    }
-  });
-
-  /** Null is not false: "not chosen" and "chosen off" are different facts. */
-  it("goes back to unchosen, and reads as off", () => {
-    const d = db();
-    const provider = createProvider(d, crypto, { ...acme, apiKey: "k" });
-    setReasoning(d, provider.id, "m1", "high");
-    setReasoning(d, provider.id, "m1", null);
-
-    expect(reasoningOf(d, provider.id, "m1")).toBe("off");
-    expect(listProviders(d)[0]!.models[0]!.reasoningLevel).toBeNull();
   });
 });
 

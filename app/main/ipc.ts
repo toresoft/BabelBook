@@ -13,7 +13,7 @@ import { type Translate } from "./catalogue.ts";
 import { createProject } from "./projects/create.ts";
 import { assertProviderChosen } from "./projects/provider.ts";
 import {
-  createProvider, deleteProvider, listProviders, PRESETS, ProviderStoreError, setReasoning,
+  createProvider, deleteProvider, listProviders, PRESETS, ProviderStoreError,
   updateProvider,
   type Crypto,
 } from "./providers/store.ts";
@@ -586,11 +586,6 @@ export function buildHandlers(deps: IpcDeps): Handlers {
       if (!deleteProvider(deps.db, id)) {
         throw new ProviderStoreError("PROVIDER_UNKNOWN", `no provider ${id}`);
       }
-      deps.broadcast("providers.changed", {});
-    },
-
-    "provider.setReasoning": async ({ providerId, modelId, level }) => {
-      setReasoning(deps.db, providerId, modelId, level);
       deps.broadcast("providers.changed", {});
     },
 
