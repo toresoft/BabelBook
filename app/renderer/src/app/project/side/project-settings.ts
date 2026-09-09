@@ -3,7 +3,12 @@ import {
 } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { TranslocoDirective } from "@jsverse/transloco";
-import type { ProjectDetail, Provider } from "../../../../../shared/dto.js";
+import {
+  REASONING_LEVELS,
+  type ProjectDetail,
+  type Provider,
+  type ReasoningLevel,
+} from "../../../../../shared/dto.js";
 import { IpcService } from "../../core/ipc.service";
 import { TARGET_LANGUAGES } from "../../core/languages";
 import { Detail } from "../detail";
@@ -49,20 +54,36 @@ export class ProjectSettings {
   readonly chosenProvider = computed(() =>
     this.providers().find((provider) => provider.id === this.providerId()) ?? null);
 
+  readonly reasoningLevel = signal<ReasoningLevel>("off");
+  readonly reasoningLevels = REASONING_LEVELS;
+
+  /**
+   * The chosen model, when it says it can think.
+   *
+   * A model that declares nothing is not a yes: an unknown is not permission,
+   * and a control offered over one would send a word nowhere.
+   */
+  readonly canReason = computed(() => {
+    const model = this.chosenProvider()?.models.find((m) => m.id === this.modelId()) ?? null;
+    return model?.capabilities?.reasoning === true;
+  });
+
   readonly canSave = computed(() => this.providerId() !== null && this.modelId() !== null);
 
   /**
    * Whether this form changes what the stored translations were made under.
    *
-   * `projectCacheKey` digests the model and both languages; the provider is
-   * not in it, because the key names the model and not who served it. Change
-   * any of the three and the work already paid for stays on the disk and
-   * stops counting — which is the question the confirmation asks.
+   * `projectCacheKey` digests the model, the reasoning level and both
+   * languages; the provider is not in it, because the key names the model and
+   * not who served it. Change any of the four and the work already paid for
+   * stays on the disk and stops counting — which is the question the
+   * confirmation asks.
    */
   readonly contractChanged = computed(() => {
     const found = this.project();
     const source = this.sourceLanguage() === "" ? null : this.sourceLanguage();
     return this.modelId() !== found.modelId
+      || this.reasoningLevel() !== found.reasoningLevel
       || this.targetLanguage() !== found.targetLanguage
       || source !== found.sourceLanguage;
   });
@@ -85,6 +106,7 @@ export class ProjectSettings {
     this.description.set(found.description ?? "");
     this.autoAcceptTerms.set(found.autoAcceptTerms);
     this.autoAcceptExclusions.set(found.autoAcceptExclusions);
+    this.reasoningLevel.set(found.reasoningLevel);
   }
 
   /** Choosing a provider takes its first model along, as the form's best guess. */
@@ -119,6 +141,7 @@ export class ProjectSettings {
         id: found.id,
         providerId,
         modelId,
+        reasoningLevel: this.reasoningLevel(),
         targetLanguage: this.targetLanguage(),
         sourceLanguage: this.sourceLanguage() === "" ? null : this.sourceLanguage(),
         description: this.description(),

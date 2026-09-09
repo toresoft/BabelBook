@@ -22,6 +22,19 @@
       </label>
     }
 
+    @if (canReason()) {
+      <label>
+        {{ t('newProject.reasoning') }}
+        <select class="select" data-testid="edit-reasoning" [ngModel]="reasoningLevel()"
+                (ngModelChange)="reasoningLevel.set($event)">
+          @for (level of reasoningLevels; track level) {
+            <option [value]="level">{{ t('newProject.reasoningLevels.' + level) }}</option>
+          }
+        </select>
+        <small data-testid="edit-reasoning-hint">{{ t('newProject.reasoningHint') }}</small>
+      </label>
+    }
+
     <label>
       {{ t('newProject.targetLanguage') }}
       <select class="select" data-testid="edit-target-language" [ngModel]="targetLanguage()"

@@ -11,6 +11,8 @@ import { NewProject } from "./new-project";
  * The estimate and the money: with a model that declares prices the guess
  * says a cost, without one it says tokens only — and the chosen provider and
  * model travel with the project, so the run knows what to bill against.
+ * M1 also declares it can reason, so the reasoning control has a model to
+ * appear for; M2 declares nothing, and must not be offered the word.
  */
 
 const priced: Provider = {
@@ -18,7 +20,8 @@ const priced: Provider = {
   catalogId: "acme", catalogAt: "2026-08-20T00:00:00.000Z", hasKey: true,
   models: [
     { id: "m1", displayName: "M1", contextWindow: 128_000, priceIn: 1, priceOut: 5,
-      capabilities: null, reasoningLevel: null },
+      capabilities: { toolCall: true, reasoning: true, structuredOutput: true, attachment: false },
+      reasoningLevel: null },
     { id: "m2", displayName: "m2", contextWindow: null, priceIn: null, priceOut: null,
       capabilities: null, reasoningLevel: null },
   ],
@@ -116,6 +119,49 @@ describe("NewProject", () => {
 
     const sent = calls(invoke, "project.update")[0]![1] as Record<string, unknown>;
     expect(sent).toMatchObject({ id: "p1", providerId: "pv1", modelId: "m1" });
+  });
+
+  /**
+   * The level belongs to the book. It is offered only where the model says it
+   * can think, because a control that changes nothing is a control that lies.
+   */
+  it("sends the chosen reasoning level with the project", async () => {
+    const { fixture, invoke } = mount();
+    await chosen(fixture);
+
+    fixture.componentInstance.pickProvider("pv1");
+    fixture.componentInstance.pickModel("m1");
+    fixture.componentInstance.reasoningLevel.set("max");
+    await fixture.componentInstance.create();
+
+    const sent = calls(invoke, "project.update")[0]![1] as Record<string, unknown>;
+    expect(sent).toMatchObject({ reasoningLevel: "max" });
+  });
+
+  it("offers the control only for a model that declares it can reason", async () => {
+    const { fixture } = mount();
+    await chosen(fixture);
+
+    fixture.componentInstance.pickProvider("pv1");
+    fixture.componentInstance.pickModel("m1");   // capabilities.reasoning === true
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector("[data-testid=reasoning]")).not.toBeNull();
+
+    fixture.componentInstance.pickModel("m2");   // declares nothing
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector("[data-testid=reasoning]")).toBeNull();
+  });
+
+  /** No dialog stands in the way; the warning is on the screen before the click. */
+  it("shows the cost of changing it, without asking anything", async () => {
+    const { fixture } = mount();
+    await chosen(fixture);
+    fixture.componentInstance.pickProvider("pv1");
+    fixture.componentInstance.pickModel("m1");
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement.querySelector("[data-testid=reasoning-hint]") as HTMLElement)
+      .textContent).toContain(phrases.newProject["reasoningHint"]!);
   });
 
   it("asks before abandoning the project it just analysed, and keeps it when refused", async () => {

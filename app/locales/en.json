@@ -145,7 +145,15 @@
     "autoAcceptTerms": "Accept the terms without asking",
     "autoAcceptTermsHint": "The translation will not stop for you to approve the extracted terms.",
     "autoAcceptExclusions": "Accept the exclusions without asking",
-    "autoAcceptExclusionsHint": "You will not be asked to review what is left untranslated."
+    "autoAcceptExclusionsHint": "You will not be asked to review what is left untranslated.",
+    "reasoning": "Reasoning",
+    "reasoningHint": "Changing the reasoning renames the work: units already translated stop counting.",
+    "reasoningLevels": {
+      "off": "None",
+      "low": "Low",
+      "high": "High",
+      "max": "The most"
+    }
   },
   "providers": {
     "title": "Providers",

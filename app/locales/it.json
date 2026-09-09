@@ -145,7 +145,15 @@
     "autoAcceptTerms": "Accetta i termini senza chiedere",
     "autoAcceptTermsHint": "La traduzione non si ferma per farti approvare i termini estratti.",
     "autoAcceptExclusions": "Accetta le esclusioni senza chiedere",
-    "autoAcceptExclusionsHint": "Non ti verrà chiesto di controllare cosa non verrà tradotto."
+    "autoAcceptExclusionsHint": "Non ti verrà chiesto di controllare cosa non verrà tradotto.",
+    "reasoning": "Ragionamento",
+    "reasoningHint": "Cambiare il ragionamento rinomina il lavoro: le unità già tradotte smettono di contare.",
+    "reasoningLevels": {
+      "off": "Nessuno",
+      "low": "Poco",
+      "high": "Molto",
+      "max": "Il massimo"
+    }
   },
   "providers": {
     "title": "Provider",

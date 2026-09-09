@@ -2,7 +2,12 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from "@a
 import { FormsModule } from "@angular/forms";
 import { Router, RouterLink } from "@angular/router";
 import { TranslocoDirective } from "@jsverse/transloco";
-import type { CreatedProject, Provider } from "../../../../shared/dto.js";
+import {
+  REASONING_LEVELS,
+  type CreatedProject,
+  type Provider,
+  type ReasoningLevel,
+} from "../../../../shared/dto.js";
 import { IpcService } from "../core/ipc.service";
 import { TARGET_LANGUAGES } from "../core/languages";
 import { estimate } from "../../../../shared/estimate.js";
@@ -37,6 +42,20 @@ export class NewProject {
 
   readonly chosenProvider = computed(() =>
     this.providers().find((provider) => provider.id === this.providerId()) ?? null);
+
+  readonly reasoningLevel = signal<ReasoningLevel>("off");
+  readonly reasoningLevels = REASONING_LEVELS;
+
+  /**
+   * The chosen model, when it says it can think.
+   *
+   * A model that declares nothing is not a yes: an unknown is not permission,
+   * and a control offered over one would send a word nowhere.
+   */
+  readonly canReason = computed(() => {
+    const model = this.chosenProvider()?.models.find((m) => m.id === this.modelId()) ?? null;
+    return model?.capabilities?.reasoning === true;
+  });
 
   /** A provider with no models cannot be chosen from, so it does not count. */
   readonly usable = computed(() => this.providers().filter((provider) => provider.models.length > 0));
@@ -133,6 +152,7 @@ export class NewProject {
       description: this.description(),
       providerId: this.providerId() ?? undefined,
       modelId: this.modelId() ?? undefined,
+      reasoningLevel: this.reasoningLevel(),
       autoAcceptTerms: this.autoAcceptTerms(),
       autoAcceptExclusions: this.autoAcceptExclusions(),
     });

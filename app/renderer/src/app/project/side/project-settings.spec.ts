@@ -10,7 +10,8 @@ const provider: Provider = {
   catalogId: null, catalogAt: null, hasKey: true,
   models: [
     { id: "m1", displayName: "M1", contextWindow: null, priceIn: null, priceOut: null,
-      capabilities: null, reasoningLevel: null },
+      capabilities: { toolCall: true, reasoning: true, structuredOutput: true, attachment: false },
+      reasoningLevel: null },
     { id: "m2", displayName: "M2", contextWindow: null, priceIn: null, priceOut: null,
       capabilities: null, reasoningLevel: null },
   ],
@@ -63,6 +64,47 @@ describe("ProjectSettings", () => {
       id: "p1", providerId: "pv1", modelId: "m1",
       autoAcceptTerms: false, autoAcceptExclusions: true, description: "A note",
     });
+  });
+
+  /**
+   * The level is the book's own: it arrives with the project, stands in the
+   * control, and leaves again inside the same `project.update` as the rest.
+   */
+  it("carries the book's reasoning level in and out", async () => {
+    const { fixture, invoke } = mount(detail({ reasoningLevel: "high" }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const control = fixture.nativeElement
+      .querySelector("[data-testid=edit-reasoning]") as HTMLSelectElement;
+    expect(control.value).toBe("high");
+
+    await fixture.componentInstance.save();
+    expect(calls(invoke, "project.update")[0]![1]).toMatchObject({ reasoningLevel: "high" });
+  });
+
+  it("offers the control only for a model that declares it can reason", async () => {
+    const { fixture } = mount(detail({ reasoningLevel: "high" }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector("[data-testid=edit-reasoning]")).not.toBeNull();
+
+    fixture.componentInstance.pickModel("m2");   // declares nothing
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector("[data-testid=edit-reasoning]")).toBeNull();
+  });
+
+  /** The level is part of the cache key, exactly like the model and the languages. */
+  it("asks before a reasoning change that stops the work already paid for from counting", async () => {
+    const { fixture, invoke } = mount(detail({ progress: { done: 7, total: 10 } }));
+    await fixture.whenStable();
+
+    fixture.componentInstance.reasoningLevel.set("high");
+    await fixture.componentInstance.save();
+
+    expect(calls(invoke, "ui.confirm")[0]![1])
+      .toMatchObject({ kind: "contractChange", detail: { title: "A Book", done: 7 } });
+    expect(calls(invoke, "project.update")).toHaveLength(1);
   });
 
   it("asks before a change that stops the work already paid for from counting", async () => {
