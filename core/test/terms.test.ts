@@ -49,6 +49,40 @@ describe("termsForChunk", () => {
   });
 });
 
+/** The forms are `mentions.test.ts`'s business; here, that each question asks it. */
+describe("a term is a word, not a run of letters", () => {
+  const book = [unit(1, "It consists of parts."), unit(2, "Creeks run cold."), unit(3, "A creek.")];
+
+  it("keeps a rule about nothing out of the chunk, and lets one about the word in", () => {
+    expect(termsForChunk([dnt("ts"), must("creek", "torrente")], book))
+      .toEqual([must("creek", "torrente")]);
+  });
+
+  it("undoes the units that use the word, and no others", () => {
+    expect(unitsAffectedByTerms(book, [dnt("ts"), must("creek", "torrente")]))
+      .toEqual(["c1.xhtml#2", "c1.xhtml#3"]);
+  });
+
+  it("measures the rule where the word is, whatever capital the sentence gives it", () => {
+    const measured = measureAdherence([dnt("ts"), must("creek", "torrente")], [
+      { unit: book[0]!, text: "È fatto di parti." },
+      { unit: book[1]!, text: "Torrente gelido." },
+      { unit: book[2]!, text: "Un ruscello." },
+    ]);
+    expect(measured.violations).toEqual([
+      { unitId: "c1.xhtml#3", term: "creek", rule: "must" },
+    ]);
+    expect(measured.checked).toBe(2);
+  });
+
+  it("does not take a name left alone for one hidden in another word", () => {
+    const measured = measureAdherence([dnt("AI")], [
+      { unit: unit(1, "What AI does"), text: "Quello che fai" },
+    ]);
+    expect(measured.respected).toBe(0);
+  });
+});
+
 describe("measureAdherence", () => {
   it("counts a dnt term left untouched as respected", () => {
     const measured = measureAdherence([dnt("Rivendell")], [

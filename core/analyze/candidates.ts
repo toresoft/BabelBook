@@ -2,6 +2,7 @@ import { nullSink, type LlmBackend, type LogSink, type ProgressSink } from "../p
 import type { TermEntry } from "../glossary/index.ts";
 import { isWork, type TranslationUnit } from "../epub/index.ts";
 import { languageName } from "../translate/instructions.ts";
+import { countMentions, mentions } from "../translate/mentions.ts";
 import { foreignScript } from "../translate/script.ts";
 import { countPhrases, examplesFor, type CountedPhrase } from "./frequency.ts";
 
@@ -559,7 +560,7 @@ export async function extractCandidates(input: ExtractInput): Promise<CandidateR
     }
 
     const occurrences = work.reduce(
-      (count, unit) => count + unit.source.split(source).length - 1,
+      (count, unit) => count + countMentions(unit.source, source),
       0,
     );
     // A term the book does not contain cannot be checked and cannot be
@@ -592,7 +593,7 @@ export async function extractCandidates(input: ExtractInput): Promise<CandidateR
       ...(term.note === undefined ? {} : { note: term.note }),
       origin: "extracted",
       occurrences,
-      context: work.find((unit) => unit.source.includes(source))!.source,
+      context: work.find((unit) => mentions(unit.source, source))!.source,
       approval: "pending",
     });
   }

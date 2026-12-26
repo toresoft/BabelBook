@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { TermRow, TermRule } from "../../shared/dto.ts";
 import { BabelError } from "../../../core/errors.ts";
+import { mentions } from "../../../core/translate/mentions.ts";
 
 export type { TermRow, TermRule } from "../../shared/dto.ts";
 
@@ -32,18 +33,10 @@ interface Row {
   approval_state: TermRow["approval"];
   sense: string | null;
   note: string | null;
-  occurrences: number;
 }
 
 const SELECT_TERMS = `
-  SELECT t.id, t.source, t.target, t.rule, t.origin, t.approval_state, t.sense, t.note,
-         -- Case-sensitive, because unitsAffectedByTerms in the core is, and
-         -- the two must agree: a gate that says "appears 4 times" while the
-         -- invalidation it authorises touches 2 units is lying to the user
-         -- about what they are approving.
-         (SELECT count(*) FROM unit u
-           WHERE u.project_id = t.project_id
-             AND instr(u.source_text, t.source) > 0) AS occurrences
+  SELECT t.id, t.source, t.target, t.rule, t.origin, t.approval_state, t.sense, t.note
     FROM term t
    WHERE t.project_id = ?
    ORDER BY t.approval_state = 'pending' DESC, t.source
@@ -76,7 +69,7 @@ function contexts(db: DatabaseSync, projectId: string): Map<string, string> {
   }
 }
 
-function toTerm(row: Row, context: string | null): TermRow {
+function toTerm(row: Row, occurrences: number, context: string | null): TermRow {
   return {
     id: row.id,
     source: row.source,
@@ -84,7 +77,7 @@ function toTerm(row: Row, context: string | null): TermRow {
     rule: row.rule,
     origin: (row.origin ?? "extracted") as TermRow["origin"],
     approval: row.approval_state,
-    occurrences: row.occurrences,
+    occurrences,
     sense: row.sense,
     context,
     note: row.note,
@@ -97,11 +90,20 @@ function toTerm(row: Row, context: string | null): TermRow {
  * The occurrence count is computed rather than stored: a term the user adds by
  * hand has never been counted by anyone, and a column that only the extraction
  * fills would show it as appearing zero times in a book it appears in.
+ *
+ * Counted by the core and not in SQL, because `unitsAffectedByTerms` asks the
+ * same function: a gate that says "appears 4 times" while the invalidation it
+ * authorises touches 2 units is lying about what is being approved.
  */
 export function listTerms(db: DatabaseSync, projectId: string): TermRow[] {
   const context = contexts(db, projectId);
-  return (db.prepare(SELECT_TERMS).all(projectId) as unknown as Row[])
-    .map((row) => toTerm(row, context.get(row.source) ?? null));
+  const texts = (db.prepare("SELECT source_text AS text FROM unit WHERE project_id = ?")
+    .all(projectId) as unknown as Array<{ text: string }>).map((unit) => unit.text);
+  return (db.prepare(SELECT_TERMS).all(projectId) as unknown as Row[]).map((row) => toTerm(
+    row,
+    texts.filter((text) => mentions(text, row.source)).length,
+    context.get(row.source) ?? null,
+  ));
 }
 
 /**
@@ -185,7 +187,7 @@ export function promoteToGlossary(
   db: DatabaseSync, termId: string, glossaryId: string,
 ): { version: number } {
   const term = db.prepare("SELECT source, target, rule, sense, note, approval_state FROM term WHERE id = ?")
-    .get(termId) as (Omit<Row, "id" | "origin" | "occurrences"> | undefined);
+    .get(termId) as (Omit<Row, "id" | "origin"> | undefined);
   if (term === undefined) throw new TermError("TERM_UNKNOWN", `no term ${termId}`);
   if (term.approval_state !== "approved") {
     throw new TermError("NOT_APPROVED", `term ${termId} is ${term.approval_state}`);

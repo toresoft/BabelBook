@@ -1,5 +1,6 @@
 import { isWork, type TranslationUnit } from "../epub/index.ts";
 import type { TermEntry } from "../glossary/index.ts";
+import { countMentions, mentions, renders } from "./mentions.ts";
 import { foreignScript } from "./script.ts";
 
 /**
@@ -40,7 +41,7 @@ export const OBSERVED_MIN_OCCURRENCES = 2;
 export function occurrences(units: TranslationUnit[], source: string): number {
   return units
     .filter((unit) => isWork(unit.state))
-    .reduce((total, unit) => total + unit.source.split(source).length - 1, 0);
+    .reduce((total, unit) => total + countMentions(unit.source, source), 0);
 }
 
 export interface ObserveInput {
@@ -67,8 +68,8 @@ export interface ObserveInput {
 export function observe(input: ObserveInput): ObservedTerm | null {
   const { source, target } = input.declaration;
   if (source === "" || target === "") return null;
-  if (!input.unit.source.includes(source)) return null;
-  if (!input.translation.includes(target)) return null;
+  if (!mentions(input.unit.source, source)) return null;
+  if (!renders(input.translation, target)) return null;
   if (foreignScript(source, target, input.targetLanguage, { minLetters: 1 }) !== null) {
     return null;
   }
@@ -104,7 +105,7 @@ export function observedForChunk(
 ): TermEntry[] {
   const text = units.map((unit) => unit.source).join("\n");
   const present = observed
-    .filter((term) => text.includes(term.source))
+    .filter((term) => mentions(text, term.source))
     .sort((a, b) => b.occurrences - a.occurrences);
 
   const kept: TermEntry[] = [];

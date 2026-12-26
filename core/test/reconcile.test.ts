@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { disagreeing } from "../translate/reconcile.ts";
+import { consistencyOf, disagreeing } from "../translate/reconcile.ts";
 import type { ObservedTerm } from "../translate/observed.ts";
 import type { TranslationUnit } from "../epub/index.ts";
 
@@ -26,6 +26,30 @@ describe("disagreeing", () => {
       units: [unit(1, "The Shire is green.")],
       written: new Map([["c1.xhtml#1", "La Contea è verde."]]),
     })).toEqual([]);
+  });
+
+  /** A unit named here is retranslated, and paid for: a capital is not a reason. */
+  it("leaves a unit whose rendering only opens the sentence", () => {
+    expect(disagreeing({
+      observed: [seen("rabbit brush", "falsa artemisia")],
+      units: [unit(1, "Rabbit brush everywhere.")],
+      written: new Map([["c1.xhtml#1", "Falsa artemisia ovunque."]]),
+    })).toEqual([]);
+  });
+
+  it("ignores a unit where the term is only part of another word", () => {
+    expect(disagreeing({
+      observed: [seen("Art", "Arturo")],
+      units: [unit(1, "Artists came."), unit(2, "Then Art left.")],
+      written: new Map([["c1.xhtml#1", "Vennero artisti."], ["c1.xhtml#2", "Poi Art uscì."]]),
+    }).map((one) => one.unitId)).toEqual(["c1.xhtml#2"]);
+  });
+
+  it("counts the book's agreement over the same units", () => {
+    expect(consistencyOf([seen("Art", "Arturo")], [
+      { source: "Artists came.", text: "Vennero artisti." },
+      { source: "Then Art left.", text: "Poi ARTURO uscì." },
+    ])).toEqual({ checked: 1, agreed: 1 });
   });
 
   it("ignores a unit whose source does not carry the term", () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadMigrations, migrate, openDatabase } from "../main/db/open.ts";
 import { addManualTerm, decideTerms, listTerms, promoteToGlossary } from "../main/terms/approve.ts";
+import { previewInvalidation } from "../main/terms/invalidate.ts";
 
 function seeded() {
   const db = openDatabase(":memory:");
@@ -37,6 +38,25 @@ describe("terms", () => {
     expect(pending.find((term) => term.id === "t2")).toMatchObject({
       source: "dwarf", target: "nano", rule: "must", sense: "the fantasy people",
     });
+  });
+
+  /**
+   * The number on the screen and the units a change undoes have to be the same
+   * number, or the reader approves one price and pays another.
+   */
+  it("says a term appears in as many units as changing it would undo", () => {
+    const db = seeded();
+    const unit = db.prepare(`
+      INSERT INTO unit (id, project_id, document_id, unit_id, ordinal, state, source_text, raw_text,
+                        range_start, range_end)
+      VALUES (?, 'p1', 'd1', ?, ?, 'translate', ?, ?, 0, 1)
+    `);
+    db.exec("INSERT INTO project_document (id, project_id, zip_path, spine_order) VALUES ('d1','p1','c1.xhtml',1)");
+    ["The dwarf came.", "Dwarfs sang.", "A dwarfish hall."].forEach((text, at) =>
+      unit.run(`u${at}`, `c1.xhtml#${at}`, at, text, text));
+
+    expect(listTerms(db, "p1").find((term) => term.id === "t2")?.occurrences).toBe(2);
+    expect(previewInvalidation(db, "p1", ["t2"]).units).toEqual(["c1.xhtml#0", "c1.xhtml#1"]);
   });
 
   // Production break: the gate asks the user to rule on a bare word.

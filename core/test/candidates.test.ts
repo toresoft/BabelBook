@@ -53,6 +53,16 @@ describe("extractCandidates", () => {
     expect(report.candidates.find((c) => c.source === "Rivendell")!.occurrences).toBe(30);
   });
 
+  it("counts the word, and shows a sentence that uses it", async () => {
+    const at = (n: number, source: string): TranslationUnit => ({ ...units[0]!, id: `c1.xhtml#${n}`, source });
+    const report = await extractCandidates({
+      units: [at(1, "The dwarfish hall"), at(2, "Dwarf bread"), at(3, "a dwarf and a dwarf")],
+      backend: asked("VERDICTS 1\n[dwarf] keep\nEND", "TERMS 1\n[t:dwarf] rule=must target=nano\nEND"),
+      sourceLanguage: "en", targetLanguage: "it",
+    });
+    expect(report.candidates[0]).toMatchObject({ occurrences: 3, context: "Dwarf bread" });
+  });
+
   it("proposes a term once, however many times it was kept", async () => {
     const twice = `VERDICTS 3\n[Rivendell] keep\n[dwarf] keep\n[Rivendell] keep\nEND`;
     const report = await extractCandidates({

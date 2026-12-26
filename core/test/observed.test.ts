@@ -19,6 +19,10 @@ describe("occurrences", () => {
     expect(occurrences(units, "Shire")).toBe(2);
   });
 
+  it("does not count the letters of another word", () => {
+    expect(occurrences([unit(1, "Art and the artists"), unit(2, "Artful Art")], "Art")).toBe(2);
+  });
+
   it("ignores units that are not work", () => {
     const code = { ...unit(2, "Shire"), state: "code" as const };
     expect(occurrences([unit(1, "Shire"), code], "Shire")).toBe(1);
@@ -47,6 +51,19 @@ describe("observe", () => {
       .toBeNull();
   });
 
+  it("refuses a source that is only part of a word of the unit", () => {
+    expect(observe({ ...base, declaration: { source: "hire", target: "Contea" } }))
+      .toBeNull();
+  });
+
+  it("accepts a rendering the sentence begins with", () => {
+    const sentence = [unit(1, "rabbit brush grows"), unit(2, "more rabbit brush")];
+    expect(observe({
+      unit: sentence[0]!, units: sentence, targetLanguage: "it", translation: "Artemisia ovunque",
+      declaration: { source: "rabbit brush", target: "artemisia" },
+    })).toMatchObject({ occurrences: 2 });
+  });
+
   it("refuses a rendering written in a script the target language is not", () => {
     expect(observe({
       ...base, translation: "夏尔是绿色的。",
@@ -71,6 +88,10 @@ describe("observedForChunk", () => {
       [seen("Shire", "Contea", 9), seen("Mordor", "Mordor", 4)], chunk,
     );
     expect(terms.map((term) => term.source)).toEqual(["Shire"]);
+  });
+
+  it("leaves out a term the chunk only spells inside another word", () => {
+    expect(observedForChunk([seen("Art", "Arturo", 9)], [unit(1, "The artists, Artful all")])).toEqual([]);
   });
 
   it("renders an observed term as a weak preference with no note", () => {

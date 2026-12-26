@@ -1,4 +1,5 @@
 import { isWork, type TranslationUnit } from "../epub/index.ts";
+import { mentions, renders } from "./mentions.ts";
 import type { ObservedTerm } from "./observed.ts";
 
 export interface Disagreement {
@@ -42,8 +43,8 @@ export function disagreeing(input: DisagreementInput): Disagreement[] {
     if (translation === undefined) continue;
 
     for (const term of input.observed) {
-      if (!unit.source.includes(term.source)) continue;
-      if (translation.includes(term.target)) continue;
+      if (!mentions(unit.source, term.source)) continue;
+      if (renders(translation, term.target)) continue;
 
       found.push({ unitId: unit.id, source: term.source, expected: term.target });
       break;
@@ -77,9 +78,9 @@ export function consistencyOf(
 
   for (const pair of pairs) {
     for (const term of observed) {
-      if (!pair.source.includes(term.source)) continue;
+      if (!mentions(pair.source, term.source)) continue;
       checked++;
-      if (pair.text.includes(term.target)) agreed++;
+      if (renders(pair.text, term.target)) agreed++;
     }
   }
 

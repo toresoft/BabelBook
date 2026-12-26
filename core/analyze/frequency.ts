@@ -1,4 +1,5 @@
 import { isWork, type TranslationUnit } from "../epub/index.ts";
+import { mentions } from "../translate/mentions.ts";
 
 /**
  * What the book repeats, counted here rather than guessed by a model.
@@ -34,8 +35,8 @@ export interface CountedPhrase {
    * The phrase as the book writes it.
    *
    * Counted case-insensitively and reported in the spelling the book uses
-   * most, because that is the string a rule will have to match: a glossary
-   * entry for `bangley` is an entry for nothing.
+   * most, because the capital is part of the term: an entry for `Go` is about
+   * the language, and does not apply to the verb.
    */
   source: string;
   /** Times it occurs across the work units. */
@@ -210,7 +211,7 @@ export function examplesFor(
   units: TranslationUnit[],
   count = EXAMPLES,
 ): string[] {
-  const found = units.filter((unit) => isWork(unit.state) && unit.source.includes(phrase));
+  const found = units.filter((unit) => isWork(unit.state) && mentions(unit.source, phrase));
   if (found.length <= count) return found.map((unit) => unit.source);
 
   const band = found.length / count;

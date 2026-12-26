@@ -125,6 +125,11 @@ describe("examplesFor", () => {
     expect(positions[2]! - positions[1]!).toBeGreaterThan(10);
   });
 
+  it("shows the word, not the letters inside another one", () => {
+    const units = [unit("The whelk."), unit("Elk ran."), unit("Two elks.")];
+    expect(examplesFor("elk", units)).toEqual(["Elk ran.", "Two elks."]);
+  });
+
   it("reads the work, not the code around it", () => {
     const units = [unit("The elk.", "code"), unit("An elk.")];
     expect(examplesFor("elk", units)).toEqual(["An elk."]);

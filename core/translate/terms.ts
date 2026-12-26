@@ -1,5 +1,6 @@
 import type { TermEntry } from "../glossary/index.ts";
 import type { TranslationUnit } from "../epub/index.ts";
+import { mentions, renders } from "./mentions.ts";
 
 export interface Violation {
   unitId: string;
@@ -51,7 +52,7 @@ export function mergeTerms(weaker: TermEntry[], stronger: TermEntry[]): TermEntr
  */
 export function termsForChunk(terms: TermEntry[], units: TranslationUnit[]): TermEntry[] {
   const text = units.map((unit) => unit.source).join("\n");
-  return terms.filter((term) => text.includes(term.source));
+  return terms.filter((term) => mentions(text, term.source));
 }
 
 /**
@@ -76,16 +77,16 @@ export function measureAdherence(
 
   for (const { unit, text } of pairs) {
     for (const term of terms) {
-      if (!unit.source.includes(term.source)) continue;
+      if (!mentions(unit.source, term.source)) continue;
 
       // `dnt` is respected when the term survived untouched; the other two
-      // when their rendering is present. Both are substring checks, which is
-      // coarse: it cannot see a term the target language had to inflect. It
-      // errs towards reporting a violation, which is the safe direction for
-      // a number whose job is to raise a question.
+      // when their rendering is present. The second is coarse: it cannot see
+      // a rendering the target language had to inflect. It errs towards
+      // reporting a violation, which is the safe direction for a number whose
+      // job is to raise a question.
       const respected = term.rule === "dnt"
-        ? text.includes(term.source)
-        : text.includes(term.target ?? "");
+        ? mentions(text, term.source)
+        : renders(text, term.target ?? "");
 
       byRule[term.rule].checked++;
       if (respected) byRule[term.rule].respected++;
@@ -109,6 +110,6 @@ export function measureAdherence(
  */
 export function unitsAffectedByTerms(units: TranslationUnit[], changed: TermEntry[]): string[] {
   return units
-    .filter((unit) => changed.some((term) => unit.source.includes(term.source)))
+    .filter((unit) => changed.some((term) => mentions(unit.source, term.source)))
     .map((unit) => unit.id);
 }
