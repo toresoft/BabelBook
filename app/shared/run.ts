@@ -53,12 +53,14 @@ export interface RunConfig {
   /** The model's context window in tokens, when known; it can only shrink chunks. */
   contextWindowTokens?: number | null;
   /**
-   * True when a finished book is redoing the units a changed term touched.
+   * True when the book was already translated to the end, and a few units of
+   * it have to be done again: the ones a changed term touched, or the one a
+   * refusal was about.
    *
-   * Somebody accepted a number of units, so the run asks for those and for
-   * nothing it might decide to redo on its own account.
+   * The run then asks for what has no translation, and for nothing it might
+   * decide to redo on its own account.
    */
-  revision?: boolean;
+  onlyMissing?: boolean;
 }
 
 export interface RunSummary {

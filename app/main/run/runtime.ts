@@ -11,7 +11,7 @@ import type { Events } from "../../shared/channels.ts";
 import type {
   BackendSpec, EngineHandle, EngineMessage, RunConfig, RunSummary,
 } from "../../shared/run.ts";
-import { projectCacheKey } from "./cache-key.ts";
+import { CONTRACT, projectCacheKey } from "./cache-key.ts";
 import { diagnosticsDir, pruneDiagnostics } from "./diagnostics.ts";
 import { configureEngineHost, startEngine } from "./engine-host.ts";
 import { makeMachineHost } from "./machine-host.ts";
@@ -20,6 +20,7 @@ import {
   modelContextOf, modelPricesOf, refuseCapability, structuredOf,
 } from "../providers/store.ts";
 import { reasoningOf } from "../projects/reasoning.ts";
+import { recutUnits } from "../projects/recut.ts";
 import { applyInvalidation } from "../terms/invalidate.ts";
 import type { Workspace } from "../workspace.ts";
 import type { ProjectEvent } from "../../../core/workflow/project.machine.ts";
@@ -45,6 +46,12 @@ interface ProjectRow {
   source_sha256: string;
   /** The key the run wrote its work under. Null until a run has written one. */
   cache_key: string | null;
+  /**
+   * 1 when the work under that key once got as far as a composition, and the
+   * reader has chosen nothing different since. What such a book lacks is a
+   * few units, not a translation.
+   */
+  settled: number;
   /** 0 or 1: SQLite has no boolean, and the row is read as it was written. */
   auto_accept_terms: number;
   auto_accept_exclusions: number;
@@ -125,7 +132,11 @@ export function makeRunRuntime(deps: RunRuntimeDeps): RunRuntime {
   const project = (projectId: string): ProjectRow => {
     const row = db.prepare(`
       SELECT title, workspace_path, source_language, target_language, source_sha256,
-             cache_key, auto_accept_terms, auto_accept_exclusions
+             cache_key, auto_accept_terms, auto_accept_exclusions,
+             (cache_contract IS ${CONTRACT} AND EXISTS (
+               SELECT 1 FROM project_phase_result r
+                WHERE r.project_id = project.id AND r.phase = 'compose'
+                  AND r.cache_key = project.cache_key)) AS settled
         FROM project WHERE id = ?
     `).get(projectId) as ProjectRow | undefined;
     if (row === undefined) throw new RunRefusedError("NO_SUCH_PROJECT");
@@ -438,12 +449,13 @@ export function makeRunRuntime(deps: RunRuntimeDeps): RunRuntime {
    * behind it: a screen saying "in corso" about work nobody was doing. Nothing
    * here writes, so a start that fails leaves the book exactly where it was.
    *
-   * A revision keeps the key the book was translated under instead of asking
-   * what the key would be today. The two differ for any book finished before
-   * the prompt was last reworded, and under today's key such a book holds
-   * nothing: changing one term would translate it again from the first page.
+   * A book that lacks only a few units keeps the key it was translated under
+   * instead of asking what the key would be today. The two differ for any book
+   * finished before the prompt was last reworded, and under today's key such a
+   * book holds nothing: one paragraph would cost a translation from the first
+   * page.
    */
-  function prepare(projectId: string, row: ProjectRow, revision = false): Prepared {
+  function prepare(projectId: string, row: ProjectRow, onlyMissing = false): Prepared {
     const settings = deps.settings();
     // The model's declared window, when there is one to read: it reaches the
     // planner, which can only use it to cut smaller — never to merge more.
@@ -471,7 +483,7 @@ export function makeRunRuntime(deps: RunRuntimeDeps): RunRuntime {
     // book a second time.
     const declared = configured?.provider_id != null && configured.model_id != null
       && structuredOf(db, configured.provider_id, configured.model_id);
-    const key = revision && row.cache_key !== null ? row.cache_key : projectCacheKey(
+    const key = onlyMissing && row.cache_key !== null ? row.cache_key : projectCacheKey(
       db, projectId, backend.kind === "sdk" ? backend.spec : "fake", reasoning,
       backend.kind === "sdk" && declared ? "schema" : "text",
       // On until a user setting says otherwise: the registry is part of this
@@ -494,33 +506,16 @@ export function makeRunRuntime(deps: RunRuntimeDeps): RunRuntime {
       autoAcceptExclusions: row.auto_accept_exclusions === 1,
       concurrency: settings.concurrency,
       contextWindowTokens,
-      ...(revision ? { revision } : {}),
+      ...(onlyMissing ? { onlyMissing } : {}),
     };
 
     return { config, backend };
   }
 
-  /**
-   * Whether the run being picked up was revising a finished book.
-   *
-   * Read from the last run rather than from the project's state, which says
-   * only that something stopped. The insertion order decides: two runs can
-   * start within the same millisecond.
-   */
-  function revising(projectId: string): boolean {
-    const last = db.prepare(
-      "SELECT phase FROM run WHERE project_id = ? ORDER BY rowid DESC LIMIT 1",
-    ).get(projectId) as { phase: string } | undefined;
-    return last?.phase === "revise";
-  }
-
   function launch(projectId: string, row: ProjectRow, { config, backend }: Prepared): void {
     const runId = randomUUID();
-    // What kind of run it is, because a revision that stops halfway has to be
-    // picked up as one: see `revising`.
-    db.prepare("INSERT INTO run (id, project_id, phase, started_at) VALUES (?,?,?,?)")
-      .run(runId, projectId, config.revision === true ? "revise" : "translate",
-        new Date().toISOString());
+    db.prepare("INSERT INTO run (id, project_id, phase, started_at) VALUES (?,?,'translate',?)")
+      .run(runId, projectId, new Date().toISOString());
     // Best-effort, at the start rather than the end: the pruning of old
     // diaries must never be the thing a run waits on, and a run that is
     // starting is the only moment that knows how many came before.
@@ -530,7 +525,8 @@ export function makeRunRuntime(deps: RunRuntimeDeps): RunRuntime {
     // counts progress under it, the units tab shows translations under it, and
     // the report is built from it. A key computed and not stored would leave
     // all three answering about whatever key they happened to find.
-    db.prepare("UPDATE project SET cache_key = ? WHERE id = ?").run(config.cacheKey, projectId);
+    db.prepare(`UPDATE project SET cache_key = ?, cache_contract = ${CONTRACT} WHERE id = ?`)
+      .run(config.cacheKey, projectId);
 
     activeId = projectId;
     activeRunId = runId;
@@ -590,7 +586,13 @@ export function makeRunRuntime(deps: RunRuntimeDeps): RunRuntime {
         throw new RunRefusedError(`RUN_STATE_${host.state.toUpperCase()}`);
       }
 
-      const prepared = prepare(projectId, row, event.type === "RESUME" && revising(projectId));
+      // Units an earlier version refused may be ones this version can do, and
+      // a book the gate turned away for them has no other way through.
+      await recutUnits(db, projectId);
+      // Asked again: the reads above are long enough for another run to start.
+      if (activeId !== null) throw new RunRefusedError("ENGINE_BUSY");
+
+      const prepared = prepare(projectId, row, event.type === "RESUME" && row.settled === 1);
       if (!host.send(event)) throw new RunRefusedError("MACHINE_REFUSED");
       launch(projectId, row, prepared);
     },

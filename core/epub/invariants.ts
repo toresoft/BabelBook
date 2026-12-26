@@ -1,7 +1,7 @@
 import type { TranslationUnit } from "./blocks.ts";
 import type { EpubModel } from "./inspect.ts";
 import { resolveHref } from "./package.ts";
-import { assertWellFormed, scan } from "./scan.ts";
+import { malformations, scan } from "./scan.ts";
 
 export interface InvariantResult {
   id: string;
@@ -217,14 +217,18 @@ export function checkInvariants(input: CheckInput): InvariantResult[] {
     );
   }
 
-  // I12
+  // I12 — differential, like I6. A page that was not XML when it came in has
+  // the same faults when it goes out, and refusing the book for them refuses
+  // it for ever. Faults are counted, not merely recognised: a second one of a
+  // kind already there is new damage.
   {
     const details: string[] = [];
     for (const [path, source] of Object.entries(after.documents)) {
-      try {
-        assertWellFormed(source, path);
-      } catch (cause) {
-        details.push(`${path}: ${cause instanceof Error ? cause.message : String(cause)}`);
+      const inherited = malformations(before.documents[path] ?? "", path).map(({ fault }) => fault);
+      for (const { fault, message } of malformations(source, path)) {
+        const at = inherited.indexOf(fault);
+        if (at === -1) details.push(`${path}: ${message}`);
+        else inherited.splice(at, 1);
       }
     }
     results.push(result("I12", "documents reparseable", details));

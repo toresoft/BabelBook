@@ -2,6 +2,16 @@ import type { DatabaseSync } from "node:sqlite";
 import { cacheKey, CONTEXT_VERSION, PROMPT_VERSION, type Versions } from "../../../core/translate/versions.ts";
 
 /**
+ * The part of the key the reader chose, as an expression over `project`.
+ *
+ * The same four things the settings dialog warns about before letting them
+ * change: it says the work already done will stop counting, and this is what
+ * makes that true. Whatever else moves the key is ours, and is not a reason to
+ * charge anyone twice for a finished book.
+ */
+export const CONTRACT = "json_array(model_id, reasoning_level, source_language, target_language)";
+
+/**
  * The key a project's translations may be reused under, read from its own row.
  *
  * The core declares what goes into the key and how it is digested; this is the

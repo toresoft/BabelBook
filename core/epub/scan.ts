@@ -240,6 +240,18 @@ export function assertUtf8(bytes: Buffer, path: string): string {
   }
 }
 
+/**
+ * Every way a document fails to be XML, each with the fault and where it is.
+ *
+ * The two are kept apart because only the fault can be compared between a
+ * document and its translation: the position moves with every word before it.
+ */
+export function malformations(source: string, path: string): Array<{ fault: string; message: string }> {
+  return scanInternal(source, path).errors.map(({ message }) => ({
+    fault: message.replace(/^.*?:\d+:\d+: /, ""), message,
+  }));
+}
+
 export function assertWellFormed(source: string, path: string): void {
   const { errors } = scanInternal(source, path);
   if (errors.length > 0) {

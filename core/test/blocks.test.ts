@@ -108,6 +108,51 @@ describe("inline markup", () => {
 });
 
 /**
+ * Production break: publishers leave notes to themselves in the markup. One of
+ * them, on a copyright page, made its paragraph untouchable, and the gate then
+ * refused the whole book — five of them, every unit translated and paid for.
+ */
+describe("what a paragraph says to nobody", () => {
+  const cut = (xhtml: string) =>
+    extract({ source: `<html xmlns="http://www.w3.org/1999/xhtml"><body>${xhtml}</body></html>`, doc: "c1.xhtml" }).units;
+
+  it.each([
+    ["a comment", "<!-- PROD: uncomment <this> later -->"],
+    ["a processing instruction", "<?pagebreak number=\"4\"?>"],
+  ])("carries %s along, and translates what is around it", (_what, note) => {
+    const [unit] = cut(`<p>All rights reserved.${note} Printed in Italy.</p>`);
+
+    expect(unit).toMatchObject({
+      state: "translate", source: "All rights reserved.<0/> Printed in Italy.",
+    });
+    expect(render(unit!, unit!.source)).toBe(unit!.raw);
+    expect(render(unit!, "Tutti i diritti riservati.<0/> Stampato in Italia."))
+      .toBe(`Tutti i diritti riservati.${note} Stampato in Italia.`);
+  });
+
+  it("keeps the numbering of what follows it", () => {
+    const [unit] = cut("<p>One <!-- note --><em>two</em> three</p>");
+
+    expect(unit!.source).toBe("One <0/><1>two</1> three");
+    expect(render(unit!, "Uno <0/><1>due</1> tre")).toBe("Uno <!-- note --><em>due</em> tre");
+  });
+
+  it("puts one back even from inside an element nobody translates", () => {
+    const [unit] = cut("<p>Run <code>ls<!-- all --></code> now</p>");
+
+    expect(unit!.state).toBe("translate");
+    expect(render(unit!, "Esegui ora <0></0>")).toBe("Esegui ora <code>ls<!-- all --></code>");
+  });
+
+  // CDATA is not a note: it holds words, and a marker would hide them from the
+  // model while the book went on showing them in the original.
+  it("still leaves a CDATA section alone", () => {
+    expect(cut("<p>One <![CDATA[two]]></p>")[0])
+      .toMatchObject({ state: "uncomposable", reason: "unsupported-content" });
+  });
+});
+
+/**
  * A page marker records where a printed page began. It is not content, in any
  * state: translating "199" is meaningless, and listing it as an exclusion put
  * a second, mysterious row beside every code listing that carried one.

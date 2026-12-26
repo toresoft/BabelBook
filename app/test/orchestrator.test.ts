@@ -657,7 +657,7 @@ describe("the reconciliation pass", () => {
     await runProject({
       store,
       backend,
-      config: config({ autoAcceptTerms: true, autoAcceptExclusions: true, revision: true }),
+      config: config({ autoAcceptTerms: true, autoAcceptExclusions: true, onlyMissing: true }),
       emit,
       signal: new AbortController().signal,
     });

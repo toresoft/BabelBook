@@ -121,6 +121,12 @@ interface TextNode {
 
 interface OtherNode {
   kind: "other";
+  /**
+   * A comment or a processing instruction: something the page says to a tool.
+   *
+   * False for CDATA, which is the reader's text in another wrapping.
+   */
+  note: boolean;
   rawStart: number;
   rawEnd: number;
 }
@@ -179,7 +185,12 @@ function toTree(events: ScanEvent[]): Node[] {
         reliable: event.reliable,
       });
     } else {
-      push({ kind: "other", rawStart: event.rawStart, rawEnd: event.rawEnd });
+      push({
+        kind: "other",
+        note: event.kind === "comment" || event.kind === "pi",
+        rawStart: event.rawStart,
+        rawEnd: event.rawEnd,
+      });
     }
   }
   return roots;
@@ -313,7 +324,19 @@ class Extractor {
         continue;
       }
       if (child.kind !== "element") {
-        out.supported = false;
+        if (!child.note) {
+          out.supported = false;
+          continue;
+        }
+        // Carried like an empty element: one marker, and the bytes it stands
+        // for. A publisher's note to the typesetter used to make its whole
+        // paragraph untouchable, and the book with it.
+        const index = out.placeholders.length;
+        out.placeholders.push({
+          index, open: this.input.source.slice(child.rawStart, child.rawEnd), close: "",
+          opaque: true, content: "", rawContent: "",
+        });
+        out.source += `<${index}/>`;
         continue;
       }
       if (!child.reliable) out.reliable = false;

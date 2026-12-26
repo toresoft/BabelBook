@@ -94,6 +94,10 @@ function usableLanguage(tag: string): string | null {
  */
 const CONTENT_TYPES = new Set(["application/xhtml+xml", "text/html"]);
 
+export function isNav(item: { properties?: string }): boolean {
+  return (item.properties ?? "").split(/\s+/).includes("nav");
+}
+
 export async function createProject(
   db: DatabaseSync,
   base: string,
@@ -147,8 +151,6 @@ export async function createProject(
     // so a book whose nav sat outside the reading order would be read in
     // Italian from a contents page still in English.
     const inManifest = new Map(pkg.manifest.map((item) => [item.id, item]));
-    const isNav = (item: { properties?: string }): boolean =>
-      (item.properties ?? "").split(/\s+/).includes("nav");
 
     const chosen = pkg.spine
       .map((entry) => inManifest.get(entry.idref))

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { loadMigrations, migrate, openDatabase } from "../main/db/open.ts";
+import { CONTRACT } from "../main/run/cache-key.ts";
 
 const m = (id: string, sql: string) => ({ id, sql });
 
@@ -58,6 +59,7 @@ describe("migrate", () => {
         "011-model-reasoning", "012-model-reasoning-level", "013-machinery-not-a-unit",
         "014-project-state", "015-project-auto-accept", "016-endpoint-refusals",
         "017-observed-terms", "018-project-reasoning", "019-model-reasoning-gone",
+        "020-project-cache-contract",
       ]);
 
     const rows = db.prepare("SELECT id, options FROM provider ORDER BY id").all() as
@@ -106,6 +108,7 @@ describe("migrate", () => {
         "013-machinery-not-a-unit", "014-project-state", "015-project-auto-accept",
         "016-endpoint-refusals", "017-observed-terms", "018-project-reasoning",
         "019-model-reasoning-gone",
+        "020-project-cache-contract",
       ]);
 
     const rows = db.prepare("SELECT id FROM unit ORDER BY ordinal").all() as Array<{ id: string }>;
@@ -125,7 +128,8 @@ describe("migrate", () => {
 
     expect(migrate(db, migrations).applied)
       .toEqual(["014-project-state", "015-project-auto-accept", "016-endpoint-refusals",
-        "017-observed-terms", "018-project-reasoning", "019-model-reasoning-gone"]);
+        "017-observed-terms", "018-project-reasoning", "019-model-reasoning-gone",
+        "020-project-cache-contract"]);
     expect(db.prepare(`
       SELECT project_id, kind, name, entered_at, left_at
         FROM project_state WHERE project_id = 'p1'
@@ -150,7 +154,8 @@ describe("migrate", () => {
 
     expect(migrate(db, migrations).applied)
       .toEqual(["015-project-auto-accept", "016-endpoint-refusals", "017-observed-terms",
-        "018-project-reasoning", "019-model-reasoning-gone"]);
+        "018-project-reasoning", "019-model-reasoning-gone",
+        "020-project-cache-contract"]);
 
     // The row said true, so both books keep walking past the terms gate. The
     // exclusions row was absent, and absent is how readSettings spelled false:
@@ -203,7 +208,8 @@ describe("migrate", () => {
     );
 
     expect(migrate(db, migrations).applied).toEqual(["016-endpoint-refusals", "017-observed-terms",
-      "018-project-reasoning", "019-model-reasoning-gone"]);
+      "018-project-reasoning", "019-model-reasoning-gone",
+      "020-project-cache-contract"]);
 
     expect(db.prepare("SELECT model_id, refused FROM provider_model ORDER BY id").all()).toEqual([
       { model_id: "refused", refused: '{"structuredOutput":true}' },
@@ -301,5 +307,37 @@ describe("the reasoning level becomes the project's own", () => {
     expect(kept.map((row) => row.id)).toEqual(["m1"]);
     // And the project keeps the level it inherited in 018.
     expect(levelOf(db)).toBe("high");
+  });
+});
+
+/**
+ * A key alone cannot say whether the reader changed their mind or we reworded
+ * a prompt, so the choices it was written under are kept next to it.
+ */
+describe("the choices behind a cache key", () => {
+  it("are written down for the books that have one, and for no other", () => {
+    const db = openDatabase(":memory:");
+    const migrations = loadMigrations("app/main/db/migrations");
+    migrate(db, migrations.filter((m) => m.id < "020-project-cache-contract"));
+    db.prepare(`
+      INSERT INTO project (id, filename, title, workspace_path, source_sha256, created_at,
+                           source_language, target_language, state, model_id, reasoning_level,
+                           cache_key)
+      VALUES ('p1', 'a.epub', 'A', '/w/p1', 'sha', '2026-08-31T00:00:00.000Z',
+              'en', 'it', 'failed', 'm1', 'low', 'k1'),
+             ('p2', 'b.epub', 'B', '/w/p2', 'sha', '2026-08-31T00:00:00.000Z',
+              'en', 'it', 'ready', 'm1', 'low', NULL)
+    `).run();
+
+    migrate(db, migrations);
+
+    // Spelled the way the runtime spells it, or no book would ever match.
+    expect(db.prepare(`
+      SELECT id, cache_contract AS contract, cache_contract IS ${CONTRACT} AS current
+        FROM project ORDER BY id
+    `).all()).toEqual([
+      { id: "p1", contract: '["m1","low","en","it"]', current: 1 },
+      { id: "p2", contract: null, current: 0 },
+    ]);
   });
 });

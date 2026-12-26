@@ -48,4 +48,46 @@ describe("checkInvariants", () => {
     });
     expect(results.find((r) => r.id === "I15")?.ok).toBe(false);
   });
+
+  /**
+   * Production break: a contents page scraped with `<script async defer>` in it
+   * was refused as our damage. Nobody could cure it — the defect is in the file
+   * the reader gave us — and the book had been translated to the last unit.
+   */
+  describe("I12, when the book arrives broken", () => {
+    const page = (body: string) => ({
+      documents: [{ path: "OEBPS/c1.xhtml", xhtml: body }], language: "en",
+    });
+    const check = async (was: string, is: string) => {
+      const results = checkInvariants({
+        before: await model(page(was)), after: await model(page(is)), units: [], distrusted: 0,
+        skippedDocs: [], targetLanguage: "en", overlaysRemoved: null, skeletonIdentity: true,
+      });
+      return results.find((r) => r.id === "I12")!;
+    };
+
+    it("does not blame the run for a defect that was already there", async () => {
+      expect(await check(
+        `<p>One</p><script src="a.js" defer></script>`,
+        `<p>Uno, e più lungo</p><script src="a.js" defer></script>`,
+      )).toMatchObject({ ok: true });
+    });
+
+    it("still fails a document the run broke", async () => {
+      const found = await check(`<p>One</p>`, `<p>Uno</p><script src="a.js" defer></script>`);
+      expect(found.ok).toBe(false);
+      expect(found.details[0]).toContain("OEBPS/c1.xhtml");
+    });
+
+    it("still sees new damage beside the old", async () => {
+      expect(await check(
+        `<p>One</p><script src="a.js" defer></script>`,
+        `<p>Uno</b></p><script src="a.js" defer></script>`,
+      )).toMatchObject({ ok: false });
+      expect(await check(
+        `<p>One</p><script src="a.js" defer></script>`,
+        `<p hidden>Uno</p><script src="a.js" defer></script>`,
+      )).toMatchObject({ ok: false });
+    });
+  });
 });

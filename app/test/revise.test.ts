@@ -4,19 +4,15 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readEpub } from "../../core/epub/index.ts";
-import type { LlmBackend } from "../../core/ports.ts";
 import { buildEpub } from "../../core/test/corpus/build.ts";
-import { fakeBackend } from "../engine/fake.ts";
 import { loadMigrations, migrate, openDatabase } from "../main/db/open.ts";
 import { SqliteProjectStore } from "../main/db/store.ts";
 import { createProject } from "../main/projects/create.ts";
-import { configureEngineHost } from "../main/run/engine-host.ts";
 import { makeMachineHost } from "../main/run/machine-host.ts";
-import { makeEngineRunner } from "../main/run/orchestrator.ts";
 import { makeRunRuntime } from "../main/run/runtime.ts";
 import { buildHandlers, type IpcDeps } from "../main/ipc.ts";
 import { decideTerms } from "../main/terms/approve.ts";
-import type { EngineCommand, EngineMessage, MessagePortLike } from "../shared/run.ts";
+import { engineInProcess, obedient } from "./engine-in-process.ts";
 
 /**
  * The key an older version of the application translated the book under.
@@ -29,74 +25,6 @@ const KEY = "key-of-an-older-prompt";
 
 const restore: Array<() => void> = [];
 afterEach(() => { while (restore.length > 0) restore.pop()?.(); });
-
-/**
- * The engine, in this process and otherwise real.
- *
- * The runtime forks it and speaks to it down a port; here the port is a pair
- * of functions and what answers is the production runner over the production
- * store, so what these tests read in the EPUB was put there by the same path
- * that puts it there for a reader.
- */
-function engineInProcess(db: DatabaseSync, backend: LlmBackend) {
-  let receive: ((event: { data: unknown }) => void) | undefined;
-  let abort = new AbortController();
-  const started: Array<Extract<EngineCommand, { type: "start" }>> = [];
-  const asked: string[] = [];
-  /** When true the engine takes the order and never works: a run held in flight. */
-  let held = false;
-
-  const emit = (message: EngineMessage): void => receive?.({ data: message });
-  const counting: LlmBackend = {
-    call: async (input) => {
-      asked.push(...[...input.prompt.matchAll(/^\[u:([^\]]+)\]/gm)].map((found) => found[1]!));
-      return backend.call(input);
-    },
-  };
-
-  const port1: MessagePortLike = {
-    postMessage: (message) => {
-      const command = message as EngineCommand;
-      if (command.type === "pause") abort.abort();
-      if (command.type !== "start") return;
-      started.push(command);
-      if (held) return;
-      abort = new AbortController();
-      void makeEngineRunner({ backend: counting })({
-        projectId: command.projectId,
-        runId: command.runId,
-        workspaceRoot: command.workspaceRoot,
-        config: command.config,
-        backendSpec: command.backend,
-        machineSnapshot: command.machineSnapshot,
-        store: new SqliteProjectStore(db, command.projectId, command.runId),
-        emit,
-        signal: abort.signal,
-      });
-    },
-    on: (_event, listener) => { receive = listener; },
-    start: () => {},
-    close: () => {},
-  };
-  restore.push(configureEngineHost({
-    enginePath: "engine-in-process",
-    fork: () => ({ postMessage: () => {}, kill: () => true, on: () => {}, off: () => {} }),
-    makeChannel: () => ({ port1, port2: { postMessage: () => {}, on: () => {} } }),
-  }));
-  return { started, asked, hold: (on: boolean) => { held = on; } };
-}
-
-/** Obeys the terminology it is given, which is all these tests need of a model. */
-const obedient = (): LlmBackend => {
-  const inner = fakeBackend();
-  return {
-    call: async (input) => {
-      const answer = await inner.call(input);
-      const told = `${input.system ?? ""}\n${input.prompt}`.includes("torrente");
-      return { ...answer, text: told ? answer.text.replaceAll("creek", "torrente") : answer.text };
-    },
-  };
-};
 
 /** A book translated, composed and closed under a key nobody would compute today. */
 async function finished() {
@@ -142,6 +70,7 @@ async function finished() {
   }
 
   const engine = engineInProcess(db, obedient());
+  restore.push(engine.restore);
   const runtime = makeRunRuntime({
     db,
     settings: () => ({ concurrency: 1 }),
@@ -297,7 +226,7 @@ describe("a term changed in a finished book", () => {
    * and somebody pressed yes. Holding on to the old key would make that false,
    * and would finish an Italian book in French when the language is what moved.
    */
-  it("stops being a revision when the book's own contract changes under it", async () => {
+  it("becomes a new translation when the book's own contract changes under it", async () => {
     const { db, id, runtime, engine, creeks, decide } = await finished();
     const handlers = buildHandlers({ db, broadcast: () => {} } as unknown as IpcDeps);
     engine.hold(true);
@@ -306,12 +235,12 @@ describe("a term changed in a finished book", () => {
 
     await handlers["project.update"]({ id, description: "Not part of the contract" });
     await runtime.start(id);
-    expect(engine.started.at(-1)!.config).toMatchObject({ cacheKey: KEY, revision: true });
+    expect(engine.started.at(-1)!.config).toMatchObject({ cacheKey: KEY, onlyMissing: true });
 
     await runtime.pause(id);
     await handlers["project.update"]({ id, targetLanguage: "fr" });
     await runtime.start(id);
     expect(engine.started.at(-1)!.config.cacheKey).not.toBe(KEY);
-    expect(engine.started.at(-1)!.config.revision).toBeUndefined();
+    expect(engine.started.at(-1)!.config.onlyMissing).toBeUndefined();
   });
 });

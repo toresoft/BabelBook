@@ -199,18 +199,19 @@ test("editing a term after the run says what it would undo, then does it again",
   await window.getByTestId("confirm-invalidation").click();
   await expect(warning).toHaveCount(0);
 
-  const orders = async (): Promise<Array<{ phase: string; ended_at: string | null }>> => {
+  // Counted, because `done` is also where the book started from: it has to
+  // have been entered a second time.
+  const timesDone = (): number => {
     const db = new DatabaseSync(join(dir, "babelbook.db"), { readOnly: true });
     try {
-      return db.prepare("SELECT phase, ended_at FROM run ORDER BY rowid").all() as never;
+      return (db.prepare(
+        "SELECT count(*) AS n FROM project_state WHERE kind = 'project' AND name = 'done'",
+      ).get() as { n: number }).n;
     } finally {
       db.close();
     }
   };
-  // The run's own row, because `done` is also where the book started from.
-  await expect.poll(async () => (await orders()).filter((run) => run.phase === "revise" && run.ended_at !== null).length,
-    { timeout: 30_000 }).toBe(1);
-  await until(window, "done");
+  await expect.poll(timesDone, { timeout: 30_000 }).toBe(2);
 
   const [projectId] = await readdir(join(dir, "projects"));
   const output = join(dir, "projects", projectId!, "output");

@@ -268,14 +268,8 @@ export function buildHandlers(deps: IpcDeps): Handlers {
       // The language decides the cache key, so it is not a label: changing it
       // makes every stored translation belong to another contract. Confirming
       // it before any run starts is the cheap moment to get it right.
-      const contract = deps.db.prepare(`
-        SELECT state, target_language, source_language, model_id, reasoning_level
-          FROM project WHERE id = ?
-      `);
-      const before = contract.get(id) as {
-        state: string; target_language: string; source_language: string | null;
-        model_id: string | null; reasoning_level: string;
-      } | undefined;
+      const before = deps.db.prepare("SELECT state FROM project WHERE id = ?").get(id) as
+        { state: string } | undefined;
       if (before === undefined) throw new Error(`no such project: ${id}`);
 
       // Only when the patch speaks about them. Silence means "leave it", and
@@ -308,18 +302,7 @@ export function buildHandlers(deps: IpcDeps): Handlers {
           reasoningLevel ?? null,
           sourceLanguage ?? null, id);
 
-        const after = contract.get(id) as NonNullable<typeof before>;
-        // A revision left halfway keeps the key its book was translated under,
-        // which is only right while the book is still that book. Past this
-        // point the reader has been told the old translations stop counting,
-        // so what is picked up is an ordinary run under today's key.
-        if (after.target_language !== before.target_language
-          || after.source_language !== before.source_language
-          || after.model_id !== before.model_id
-          || after.reasoning_level !== before.reasoning_level) {
-          deps.db.prepare("UPDATE run SET phase = 'translate' WHERE project_id = ? AND phase = 'revise'")
-            .run(id);
-        }
+        const after = deps.db.prepare("SELECT state FROM project WHERE id = ?").get(id) as { state: string };
         if (after.state !== before.state) {
           enterState(deps.db, { projectId: id, kind: "project", name: after.state });
         }
