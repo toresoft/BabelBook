@@ -37,7 +37,7 @@ nei messaggi di commit, la traccia di cosa è stato corretto e perché.
 | 3. Shell Electron e database | **completo**, 11/11 | `app/main/`, `app/shared/`, `app/renderer/` |
 | 4. Esecuzione, provider, composizione | **completo**, 9/9 | `app/main/providers/`, `app/engine/`, `app/main/run/`, `app/main/compose.ts`, `core/workflow/` |
 | 5. Gate, glossari, report | **completo**, 8/8 | `app/main/terms/`, `app/main/exclusions/`, `app/main/glossaries/`, `app/main/report/`, `app/renderer/src/app/project/` |
-| 6. CI e pacchetti | pacchetti pubblicati dal workflow di release; **CI rossa**, vedi sotto | `.github/`, `app/electron-builder.yml` |
+| 6. CI e pacchetti | pacchetti pubblicati dal workflow di release; CI verde | `.github/`, `app/electron-builder.yml` |
 | 7. Catalogo provider e modelli locali | **completo, 9/9** — tranne la prova dal vivo del Task 3 | `app/main/catalog/` |
 | 8. Interfaccia | **completo** | `app/renderer/src/app/` |
 | B1. Fondazione daisyUI | **completo**, 7/7 + ondata finale | `app/renderer/` |
@@ -50,7 +50,7 @@ nei messaggi di commit, la traccia di cosa è stato corretto e perché.
 | Errori classificati e log | **completo**, 19/19, confluito in `master` | `core/errors.ts`, `core/translate/retry.ts`, `app/engine/backends/classify.ts`, `app/main/failure.ts`, `app/main/run/diagnostics.ts`, `app/renderer/src/app/core/failure.ts` |
 | Registro delle decisioni e riconciliazione | **in `master`** (6 settembre) | `core/translate/observed.ts`, `core/translate/reconcile.ts`, migrazione 017 |
 | Estrazione dei termini per conteggio | **in `master`** (6 settembre) | `core/analyze/frequency.ts`, `core/analyze/candidates.ts` |
-| Ragionamento sul progetto e selettore dei modelli | **in `master`** (9 settembre), **dopo la v0.8.0 e non ancora rilasciato** | `app/main/projects/reasoning.ts`, `app/renderer/src/app/core/model-picker.ts`, migrazioni 018 e 019 |
+| Ragionamento sul progetto e selettore dei modelli | **in `master`** (9 settembre), nella v0.9.0 | `app/main/projects/reasoning.ts`, `app/renderer/src/app/core/model-picker.ts`, migrazioni 018 e 019 |
 
 Suite, misurata il 2026-12-26 con Node 26.13.1: **1256 test verdi** (443 core,
 606 app, 207 componenti) piu' **18 prove end-to-end verdi** e una saltata — `packaged`, che gira solo contro un pacchetto
@@ -118,16 +118,11 @@ I test dei componenti girano col builder `@angular/build:unit-test`
 
 ## Il prossimo passo
 
-**Riportare verde la CI.** Su GitHub e' rossa dal 29 agosto: tredici esecuzioni
-di fila fino al 13 settembre, l'ultima a oggi. Nelle ultime tre cade solo il job
-e2e; tipi, test e build passano. Il 26 dicembre sono state corrette le tre prove
-rimaste indietro, e `.github/workflows/ci.yml` ora installa il browser che
-`phase-dot` apre. Resta da fare il push e guardare se l'esecuzione passa.
-
-Finche' e' sempre rossa non segnala i guasti nuovi: e' cosi' che queste tre
-sono rimaste indietro senza che nessuno se ne accorgesse.
-
-**Poi una release**: su `master` ci sono dodici commit successivi alla v0.8.0.
+**La CI e' tornata verde il 26 dicembre** (`a999288`, entrambi i job), dopo
+tredici esecuzioni rosse di fila dal 29 agosto: tre prove rimaste indietro e un
+browser che il workflow non installava. Finche' era sempre rossa non segnalava
+i guasti nuovi, ed e' cosi' che quelle prove sono derivate senza che nessuno se
+ne accorgesse. Se torna rossa, si guarda subito.
 
 I pacchetti li costruisce il workflow di release: la v0.8.0 e' uscita con
 `.AppImage`, `.deb`, `.rpm` ed `.exe`. Per farli in locale su Fedora serve
