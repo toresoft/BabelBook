@@ -117,6 +117,12 @@ const CODES = [
   "KEY_UNREADABLE",
 ];
 
+/** Everything that writes a unit's `reason`: the screens look the word up as it comes. */
+const REASONS = [
+  "css-code-surface", "unreliable-range", "unsupported-content", "unreadable",
+  "model-code-suspected", "code-line",
+];
+
 const LOG_CODES = [
   "provider-retry", "provider-recovered", "provider-slow",
   "run-paused", "chunk-failed", "unit-fell-back", "shape-refused", "html-media-type",
@@ -144,6 +150,10 @@ describe.each([["it", italiano], ["en", english]] as [string, Record<string, any
 
   it("names every line the log can write", () => {
     for (const code of LOG_CODES) expect(catalogue.codes?.[code], code).toBeTruthy();
+  });
+
+  it("names every reason a unit can carry", () => {
+    for (const reason of REASONS) expect(catalogue.reasons?.[reason], reason).toBeTruthy();
   });
 
   it("has a title for a run that paused as well as one that failed", () => {

@@ -309,7 +309,10 @@ fine il progetto è `ready`.
 6. **Identificazione delle parti da non tradurre** — passaggio del modello sui
    blocchi sospetti, che può marcare come codice ciò che le regole hanno
    mancato o liberare prosa che il CSS aveva protetto troppo. Un'astensione non
-   cambia mai lo stato deterministico.
+   cambia mai lo stato deterministico. Il sospetto del modello da solo non
+   esclude nulla: l'unità va alla traduzione come `maybe-code`. Diventa `code`
+   quando anche la forma della riga è quella di un listato. I due testimoni
+   sbagliano in punti diversi, uno solo toglierebbe prosa al libro.
 7. **Gate esclusioni** — il run si ferma di nuovo. La UI elenca ciò che non
    verrà tradotto raggruppato per motivo, col testo, e l'utente può forzare lo
    stato nei due sensi (`forced_state`, `forced_by`). Saltabile

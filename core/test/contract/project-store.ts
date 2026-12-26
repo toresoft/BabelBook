@@ -189,9 +189,11 @@ export function runProjectStoreContract(
       const store = await make([
         unit(1, "npm install foo"),
         unit(2, "This is prose", "code"),
+        unit(3, "const a = 1;"),
       ]);
       const result = {
         marked: ["c1.xhtml#1"],
+        settled: ["c1.xhtml#3"],
         freed: ["c1.xhtml#2"],
         abstained: 0,
         sourceHash: "source-config-k1",
@@ -204,7 +206,9 @@ export function runProjectStoreContract(
       expect((await store.units()).map(({ id, state }) => ({ id, state }))).toEqual([
         { id: "c1.xhtml#1", state: "maybe-code" },
         { id: "c1.xhtml#2", state: "translate" },
+        { id: "c1.xhtml#3", state: "code" },
       ]);
+      expect((await store.units())[2]!.reason).toBe("code-line");
     });
 
     // Production break: a failed phase commit leaves an early unit mutation without its checkpoint.
@@ -213,6 +217,7 @@ export function runProjectStoreContract(
 
       await expect(store.commitCodeIndex({
         marked: ["c1.xhtml#1"],
+        settled: [],
         freed: ["ghost.xhtml#1"],
         abstained: 0,
         sourceHash: "source-config-k1",

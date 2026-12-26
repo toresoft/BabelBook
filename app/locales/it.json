@@ -347,7 +347,9 @@
     "unreliable-range": "Non se ne può ricavare un intervallo affidabile.",
     "unsupported-content": "Contenuto che non sappiamo ricomporre.",
     "unreadable": "Il documento non si decodifica.",
-    "model-verdict": "Il modello l'ha giudicato codice."
+    "model-verdict": "Il modello l'ha giudicato codice.",
+    "model-code-suspected": "Il modello sospetta che sia codice; va al traduttore lo stesso.",
+    "code-line": "È una riga di codice: lo dice il modello e lo mostra la sua forma."
   },
   "units": {
     "title": "Unità",

@@ -43,6 +43,8 @@ describe("prose handed back as it was", () => {
     ["an address", "<0>https://docs.n8n.io/try-it-out/tutorial-first-workflow/</0>"],
     ["a line of code", "return email.includes('@') && email.includes('.');"],
     ["an import", "<0>1. import</0> <1>{ Injectable }</1> from <2>'@angular/core'</2>;"],
+    ["a string in a listing", "<0> label: \"All about the app and you\",</0>"],
+    ["a comment in a listing", "<0>9. </0><1>// Capitalize the first letter of a name</1>"],
     ["a compound", "Human-in-the-loop"],
     ["a label", "Fig.1: Model Context protocol"],
     ["two words", "Not me"],

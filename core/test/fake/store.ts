@@ -101,12 +101,13 @@ export class FakeStore implements ProjectStore {
 
   async commitCodeIndex(index: CodeIndex): Promise<void> {
     const held = new Set(this.#units.map((unit) => unit.id));
-    const missing = [...index.marked, ...index.freed].find((unitId) => !held.has(unitId));
+    const missing = [...index.marked, ...index.settled, ...index.freed].find((unitId) => !held.has(unitId));
     if (missing !== undefined) throw new Error(`unit not found: ${missing}`);
 
     for (const unitId of index.marked) {
       await this.putUnitState(unitId, "maybe-code", "model-code-suspected");
     }
+    for (const unitId of index.settled) await this.putUnitState(unitId, "code", "code-line");
     for (const unitId of index.freed) {
       await this.putUnitState(unitId, "translate");
     }

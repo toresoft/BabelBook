@@ -21,12 +21,43 @@ const answer = (rows: string, batch = "1/1") =>
 describe("indexCodeBlocks", () => {
   it("marks prose the deterministic rules missed as maybe-code", async () => {
     const index = await indexCodeBlocks({
-      units: [unit(1, "npm install --save-dev vitest", "translate")], sourceHash: "h1",
+      units: [unit(1, "The vitest package", "translate")], sourceHash: "h1",
       backend: new FakeBackend([answer("[1] keep")]),
     });
 
     expect(index.marked).toEqual(["c1.xhtml#1"]);
+    expect(index.settled).toEqual([]);
     expect(index.freed).toEqual([]);
+  });
+
+  /**
+   * Production break: a book on Electron sets its listings one line to a
+   * `<p>`. The model suspected three thousand of them, all of them were sent
+   * to the translator just the same, and some came back with `from` written
+   * `da`. Two witnesses are what one was not: enough to leave a line alone.
+   */
+  it("settles as code a line both the model and its own shape call code", async () => {
+    const index = await indexCodeBlocks({
+      units: [
+        unit(1, "import { Injectable } from '@angular/core';", "translate"),
+        unit(2, "The vitest package", "translate"),
+        unit(3, "const chain = new LLMChain({", "translate"),
+      ],
+      sourceHash: "h1", backend: new FakeBackend([answer("[1] keep\n[2] keep\n[3] translate")]),
+    });
+
+    expect(index.settled).toEqual(["c1.xhtml#1"]);
+    expect(index.marked).toEqual(["c1.xhtml#2"]);
+  });
+
+  /** An attribute goes back inside a tag its block rebuilds: it is never a listing. */
+  it("never settles an attribute", async () => {
+    const index = await indexCodeBlocks({
+      units: [{ ...unit(1, "npm install vitest", "translate"), kind: "attribute", owner: "c1.xhtml#2" }],
+      sourceHash: "h1", backend: new FakeBackend([answer("[1] keep")]),
+    });
+
+    expect(index).toMatchObject({ settled: [], marked: ["c1.xhtml#1"] });
   });
 
   it("frees prose the stylesheet over-protected", async () => {
@@ -75,7 +106,7 @@ describe("indexCodeBlocks", () => {
     expect(backend.prompts).toHaveLength(2);
     expect(backend.prompts[1]).toContain("@retry");
     expect(backend.prompts[1]).toContain("header #CODEVERDICT not found");
-    expect(index).toMatchObject({ marked: ["c1.xhtml#1"], abstained: 0 });
+    expect(index).toMatchObject({ settled: ["c1.xhtml#1"], abstained: 0 });
   });
 
   it("turns a batch that stays malformed into an abstention, not a guess", async () => {

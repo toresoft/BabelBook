@@ -2,10 +2,13 @@ import { nullSink, type LlmBackend, type LogSink, type ProgressSink } from "../p
 import type { TranslationUnit } from "../epub/index.ts";
 import { batchUnits, buildCodePrompt, parseCodeVerdict } from "./code-wire.ts";
 import type { CodeBatch } from "./code-wire.ts";
+import { looksLikeCode } from "./code-line.ts";
 
 export interface CodeIndex {
   /** Units that were `translate` and become `maybe-code`. */
   marked: string[];
+  /** Units that were `translate` and are code on two counts: they become `code`. */
+  settled: string[];
   /** Units the stylesheet called code and that go back to `translate`. */
   freed: string[];
   /** Batches that never came back in the format. */
@@ -54,6 +57,11 @@ const FROM_CSS = "css-code-surface";
  * "the stylesheet is silent and the model says code" is wrong far more often
  * than right — `The src/ directory` is prose with a path in it. Blocking it
  * would be damage; flagging it is help.
+ *
+ * **Two witnesses settle it.** When the line also has the shape of code, read
+ * without the model (`code-line.ts`), it becomes `code` and is not sent. Merely
+ * suspected, it was paid for and at times came back broken: `from '@angular/core'`
+ * as `da '@angular/core'`. The exclusions screen lists it, and can undo it.
  */
 export async function indexCodeBlocks(input: IndexInput): Promise<CodeIndex> {
   const log = input.log ?? nullSink;
@@ -61,6 +69,7 @@ export async function indexCodeBlocks(input: IndexInput): Promise<CodeIndex> {
     unit.state === "translate" || (unit.state === "code" && unit.reason === FROM_CSS));
 
   const marked: string[] = [];
+  const settled: string[] = [];
   const freed: string[] = [];
   let abstained = 0;
 
@@ -100,7 +109,10 @@ export async function indexCodeBlocks(input: IndexInput): Promise<CodeIndex> {
       }
 
       for (const unit of batch.units) {
-        if (unit.state === "translate" && verdict.code.has(unit.id)) marked.push(unit.id);
+        if (unit.state === "translate" && verdict.code.has(unit.id)) {
+          const both = unit.kind !== "attribute" && looksLikeCode(unit.source);
+          (both ? settled : marked).push(unit.id);
+        }
         if (unit.state === "code" && verdict.prose.has(unit.id)) freed.push(unit.id);
       }
       return;
@@ -125,6 +137,7 @@ export async function indexCodeBlocks(input: IndexInput): Promise<CodeIndex> {
   // between two identical runs would make the record of one unreadable against
   // the other.
   marked.sort();
+  settled.sort();
   freed.sort();
-  return { marked, freed, abstained, sourceHash: input.sourceHash };
+  return { marked, settled, freed, abstained, sourceHash: input.sourceHash };
 }

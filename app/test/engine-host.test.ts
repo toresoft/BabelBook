@@ -117,7 +117,7 @@ describe("store proxy", () => {
     await proxy.handle({ type: "store", id: 20, method: "putCandidateReport", args: ["k1", report] });
     await proxy.handle({ type: "store", id: 21, method: "candidateReport", args: ["k1"] });
     await proxy.handle({ type: "store", id: 22, method: "commitCodeIndex", args: [{
-      marked: [], freed: [], abstained: 0, sourceHash: "k1",
+      marked: [], settled: [], freed: [], abstained: 0, sourceHash: "k1",
     }] });
     await proxy.handle({ type: "store", id: 23, method: "codeIndex", args: ["k1"] });
 
@@ -126,7 +126,7 @@ describe("store proxy", () => {
       { type: "store-result", id: 21, ok: true, value: report },
       { type: "store-result", id: 22, ok: true, value: undefined },
       { type: "store-result", id: 23, ok: true, value: {
-        marked: [], freed: [], abstained: 0, sourceHash: "k1",
+        marked: [], settled: [], freed: [], abstained: 0, sourceHash: "k1",
       } },
     ]);
   });
@@ -203,7 +203,7 @@ describe("store client", () => {
     await expect(report).resolves.toEqual({ candidates: [], open: [], discarded: 0, abstained: false });
 
     port.sent.length = 0;
-    const checkpoint = { marked: [], freed: [], abstained: 0, sourceHash: "k1" };
+    const checkpoint = { marked: [], settled: [], freed: [], abstained: 0, sourceHash: "k1" };
     const write = store.commitCodeIndex(checkpoint);
     const [writeRequest] = port.sent as StoreRequest[];
     expect(writeRequest).toMatchObject({ method: "commitCodeIndex", args: [checkpoint] });

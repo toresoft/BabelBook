@@ -304,7 +304,7 @@ describe("runProject", () => {
     await store.putCandidateReport("k1", {
       candidates: [], open: [], discarded: 0, abstained: false,
     });
-    await store.commitCodeIndex({ marked: [], freed: [], abstained: 0, sourceHash: codeIndexKey("k1") });
+    await store.commitCodeIndex({ marked: [], settled: [], freed: [], abstained: 0, sourceHash: codeIndexKey("k1") });
     const backend = scriptedBackend();
 
     await runProject({

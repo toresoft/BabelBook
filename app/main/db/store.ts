@@ -271,6 +271,10 @@ export class SqliteProjectStore implements ProjectStore {
       UPDATE unit SET state = 'maybe-code', reason = 'model-code-suspected'
        WHERE project_id = ? AND unit_id = ?
     `);
+    const settle = this.#db.prepare(`
+      UPDATE unit SET state = 'code', reason = 'code-line'
+       WHERE project_id = ? AND unit_id = ?
+    `);
     const free = this.#db.prepare(`
       UPDATE unit SET state = 'translate', reason = NULL
        WHERE project_id = ? AND unit_id = ?
@@ -284,14 +288,13 @@ export class SqliteProjectStore implements ProjectStore {
 
     this.#db.exec("SAVEPOINT babelbook_code_index");
     try {
-      for (const unitId of index.marked) {
-        if (mark.run(this.#projectId, unitId).changes !== 1) {
-          throw new Error(`unit not found in project ${this.#projectId}: ${unitId}`);
-        }
-      }
-      for (const unitId of index.freed) {
-        if (free.run(this.#projectId, unitId).changes !== 1) {
-          throw new Error(`unit not found in project ${this.#projectId}: ${unitId}`);
+      for (const [write, unitIds] of [
+        [mark, index.marked], [settle, index.settled], [free, index.freed],
+      ] as const) {
+        for (const unitId of unitIds) {
+          if (write.run(this.#projectId, unitId).changes !== 1) {
+            throw new Error(`unit not found in project ${this.#projectId}: ${unitId}`);
+          }
         }
       }
       checkpoint.run(this.#projectId, index.sourceHash, JSON.stringify(index));

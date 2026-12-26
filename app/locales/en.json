@@ -347,7 +347,9 @@
     "unreliable-range": "No reliable range can be taken from it.",
     "unsupported-content": "Content we do not know how to recompose.",
     "unreadable": "The document does not decode.",
-    "model-verdict": "The model judged it code."
+    "model-verdict": "The model judged it code.",
+    "model-code-suspected": "The model suspects it is code; it goes to the translator all the same.",
+    "code-line": "It is a line of code: the model says so and its shape shows it."
   },
   "units": {
     "title": "Units",

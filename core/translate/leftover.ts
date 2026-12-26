@@ -1,3 +1,5 @@
+import { looksLikeCode } from "../analyze/code-line.ts";
+
 /**
  * Whether an answer is the paragraph it was given, still in its own language.
  *
@@ -12,7 +14,7 @@
  * hardly any. Measured on sixteen translations from English: of a hundred and
  * sixty-three paragraphs one model had left alone and three others had
  * translated, it finds a hundred and forty-five, and in the other forty
- * thousand units it points at fifteen. It errs towards silence, because each
+ * thousand units it points at nine. It errs towards silence, because each
  * unit it names is asked for twice more, and is called untranslated if nothing
  * changes.
  */
@@ -55,6 +57,8 @@ const PLACEHOLDER = /<\/?\d+\/?>/g;
 const ADDRESS = /\S+:\/\/\S+|\S+@\S+/g;
 /** Marks a sentence hardly uses and code cannot do without. */
 const CODE_MARKS = /[{}()[\];=<>$_\\/|`#*+&]/g;
+/** A comment of a listing, with or without its line number in front. */
+const COMMENT = /^\s*(?:\d{1,3}[.):]?\s*)?(?:\/\/|\/\*)/;
 const YEAR = /\b(?:19|20)\d\d\b/;
 /** What stands beside a year in a reference, and not beside one in a story. */
 const REFERENCE = /\bet al\b|\bpp?\.|\barXiv\b|\bdoi\b|\bISBN\b|(?:^|[\s,(])\p{Lu}\.[\s,]/u;
@@ -80,6 +84,8 @@ export function leftInSource(
 
   const text = answer.replace(PLACEHOLDER, " ").replace(ADDRESS, " ");
   if (YEAR.test(text) && (answer.includes("://") || REFERENCE.test(text))) return false;
+
+  if (COMMENT.test(text) || looksLikeCode(answer)) return false;
 
   const words = text.match(WORD) ?? [];
   if (words.length < MIN_WORDS) return false;
