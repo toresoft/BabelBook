@@ -22,6 +22,10 @@ describe("the text a unit is shown as", () => {
     expect(displayText("<code>if (a &lt; b) {}</code>", "<0></0>")).toBe("if (a < b) {}");
   });
 
+  it("keeps the words of a CDATA section, exactly as they are written", () => {
+    expect(displayText("If <![CDATA[a < b &amp; c]]> then", "If  then")).toBe("If a < b &amp; c then");
+  });
+
   it("keeps the line breaks of a listing", () => {
     expect(displayText("<code>one\r\ntwo</code>", "<0></0>")).toBe("one\ntwo");
   });

@@ -10,6 +10,7 @@ import { SqliteProjectStore } from "../main/db/store.ts";
 import { buildHandlers, type IpcDeps } from "../main/ipc.ts";
 import { createProject } from "../main/projects/create.ts";
 import { recutUnits } from "../main/projects/recut.ts";
+import { buildReport } from "../main/report/build.ts";
 import { CONTRACT } from "../main/run/cache-key.ts";
 import { makeMachineHost } from "../main/run/machine-host.ts";
 import { makeRunRuntime } from "../main/run/runtime.ts";
@@ -86,7 +87,13 @@ async function refused() {
   for (const type of ["START", "TERMS_READY", "CODE_INDEXED", "TRANSLATED"] as const) {
     host.send({ type });
   }
-  await runtime.start(id);
+  // Written by hand: this version no longer refuses a book for this, and what
+  // is being tested is the books an older one did refuse.
+  db.prepare(`
+    INSERT INTO project_phase_result (project_id, phase, cache_key, result_json)
+    VALUES (?, 'compose', ?, '{"status":"failed"}')
+  `).run(id, KEY);
+  host.send({ type: "FAIL", reason: "GATE_REFUSED" });
   expect(stateOf(db, id)).toBe("failed");
   return { db, id, runtime, engine, noted };
 }
@@ -148,6 +155,67 @@ describe("a book the gate refused", () => {
   });
 });
 
+/**
+ * Not every paragraph can be put back, and a book of twenty-eight thousand is
+ * not refused for six. It is finished, called incomplete, and says which.
+ */
+describe("a paragraph nobody can put back", () => {
+  async function finished() {
+    const dir = await mkdtemp(join(tmpdir(), "babelbook-untouched-"));
+    const db = openDatabase(":memory:");
+    migrate(db, loadMigrations("app/main/db/migrations"));
+    db.exec(`
+      INSERT INTO provider (id, name, route, headers, options)
+      VALUES ('pv1', 'Acme', 'openai-compatible', '{}', '{}');
+      INSERT INTO provider_model (id, provider_id, model_id, display_name)
+      VALUES ('pm1', 'pv1', 'm1', 'M1');
+    `);
+    const epubPath = join(dir, "book.epub");
+    await writeFile(epubPath, await buildEpub({
+      title: "Untouched", language: "en",
+      documents: [{
+        path: "OEBPS/c1.xhtml",
+        xhtml: "<p>The hills were quiet.</p><p>When <![CDATA[a < b]]> they were not.</p>",
+      }],
+    }));
+    const { id } = await createProject(db, dir, {
+      epubPath, targetLanguage: "it", providerId: "pv1", modelId: "m1",
+    });
+    db.prepare("UPDATE project SET auto_accept_terms = 1, auto_accept_exclusions = 1 WHERE id = ?").run(id);
+    const engine = engineInProcess(db, obedient());
+    restore.push(engine.restore);
+    const runtime = makeRunRuntime({
+      db, settings: () => ({ concurrency: 1 }), backendSpec: () => ({ kind: "fake" }), broadcast: () => {},
+    });
+    await runtime.start(id);
+    await vi.waitFor(() => expect(["done", "incomplete", "failed"]).toContain(stateOf(db, id)));
+    return { db, id, runtime };
+  }
+
+  it("leaves the book incomplete, and the report says which one it was", async () => {
+    const { db, id } = await finished();
+
+    expect(stateOf(db, id)).toBe("incomplete");
+    const { runId } = db.prepare("SELECT id AS runId FROM run WHERE project_id = ?").get(id) as { runId: string };
+    const report = buildReport(db, id, runId);
+    expect(report.status).toBe("incomplete");
+    expect(report.degradations).toEqual([{
+      code: "unsupported-content", severity: "degradation", count: 1,
+      samples: [{ unitId: "OEBPS/c1.xhtml#2", text: "When a < b they were not." }],
+    }]);
+  });
+
+  /** A fact about the book as it stands, not a mark against its history. */
+  it("stops counting the day it is no longer true", async () => {
+    const { db, id, runtime } = await finished();
+    db.prepare("UPDATE unit SET state = 'never-translated' WHERE project_id = ? AND state = 'uncomposable'").run(id);
+
+    await runtime.recompose(id);
+
+    expect(stateOf(db, id)).toBe("done");
+  });
+});
+
 describe("units cut by a version that knew less", () => {
   const row = (db: DatabaseSync, id: string, unitId: string) => db.prepare(
     "SELECT state, reason, source_text AS source, placeholders FROM unit WHERE project_id = ? AND unit_id = ?",
@@ -163,6 +231,15 @@ describe("units cut by a version that knew less", () => {
       placeholders: JSON.stringify(noted.placeholders),
     });
     expect(await recutUnits(db, id)).toBe(0);
+  });
+
+  it("become work whatever they had been refused for", async () => {
+    const { db, id, noted } = await refused();
+    db.prepare("UPDATE unit SET reason = 'unreliable-range' WHERE project_id = ? AND unit_id = ?")
+      .run(id, noted.id);
+
+    expect(await recutUnits(db, id)).toBe(1);
+    expect(row(db, id, noted.id).state).toBe("translate");
   });
 
   /** The range is the unit's identity: another text under it is another book. */

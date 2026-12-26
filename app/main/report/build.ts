@@ -5,6 +5,7 @@ import { measureAdherence } from "../../../core/translate/terms.ts";
 import { consistencyOf, type ConsistencyPair } from "../../../core/translate/reconcile.ts";
 import type { Adherence, ObservedLine, ObservedSummary, Report, ReportLine } from "../../shared/dto.ts";
 import type { ComposeResult } from "../compose.ts";
+import { displayText } from "../units/display.ts";
 
 export type { Report, ReportLine } from "../../shared/dto.ts";
 
@@ -43,6 +44,37 @@ function lines(db: DatabaseSync, runId: string, degradations: boolean): ReportLi
           return payload;
         }
       }),
+  }));
+}
+
+/**
+ * The paragraphs left in the original because we could not put them back.
+ *
+ * Read from the units, where the fact lives, and with their text: a reader
+ * told that something is missing wants to know what. A block that only wraps
+ * a translatable attribute has no text of its own, and the attribute is a
+ * unit too, so counting both would say the same loss twice.
+ */
+function untouched(db: DatabaseSync, projectId: string): ReportLine[] {
+  const rows = db.prepare(`
+    SELECT u.unit_id AS unitId, u.reason, u.raw_text AS raw, u.source_text AS source
+      FROM unit u
+      JOIN project_document d ON d.id = u.document_id
+     WHERE u.project_id = ? AND coalesce(u.forced_state, u.state) = 'uncomposable'
+     ORDER BY d.spine_order, u.ordinal
+  `).all(projectId) as unknown as Array<{
+    unitId: string; reason: string | null; raw: string | null; source: string;
+  }>;
+
+  const byReason = new Map<string, Array<{ unitId: string; text: string }>>();
+  for (const row of rows) {
+    const text = displayText(row.raw, row.source);
+    if (text === "") continue;
+    const code = row.reason ?? "unreliable-range";
+    byReason.set(code, [...(byReason.get(code) ?? []), { unitId: row.unitId, text }]);
+  }
+  return [...byReason].map(([code, units]) => ({
+    code, severity: "degradation", count: units.length, samples: units.slice(0, SAMPLES),
   }));
 }
 
@@ -212,7 +244,7 @@ export function buildReport(db: DatabaseSync, projectId: string, runId: string):
   const run = db.prepare("SELECT tokens_in, tokens_out, cost FROM run WHERE id = ?").get(runId) as
     { tokens_in: number; tokens_out: number; cost: number | null } | undefined;
 
-  const degradations = lines(db, runId, true);
+  const degradations = [...lines(db, runId, true), ...untouched(db, projectId)];
   const compose = composeResult(db, projectId);
   const prePaginated = db.prepare(
     "SELECT count(*) AS n FROM unit WHERE project_id = ? AND state = 'uncomposable'",

@@ -1,4 +1,4 @@
-import { decodeEntities } from "../../../core/epub/index.ts";
+import { decodeEntities, escapeText } from "../../../core/epub/index.ts";
 
 /**
  * A unit as a person reads it on screen.
@@ -8,6 +8,9 @@ import { decodeEntities } from "../../../core/epub/index.ts";
  */
 export function displayText(rawText: string | null, sourceText: string): string {
   if (rawText === null) return sourceText;
-  const withoutTags = rawText.replace(/<[^>]*>/g, "");
+  // A CDATA section is words in another wrapping, not a tag: taken for one, it
+  // would leave the paragraph on screen with a hole where the words were.
+  const withoutTags = rawText.replace(/<!\[CDATA\[([\s\S]*?)\]\]>|<[^>]*>/g,
+    (_markup, words: string | undefined) => words === undefined ? "" : escapeText(words));
   return decodeEntities(withoutTags).replace(/\r\n/g, "\n").trim();
 }

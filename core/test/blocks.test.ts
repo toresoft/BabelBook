@@ -152,6 +152,27 @@ describe("what a paragraph says to nobody", () => {
   });
 });
 
+describe("a paragraph with an attribute that has no value", () => {
+  const cut = (xhtml: string) =>
+    extract({ source: `<html xmlns="http://www.w3.org/1999/xhtml"><body>${xhtml}</body></html>`, doc: "c1.xhtml" }).units;
+
+  it("is translated, and gets the tag back as it was written", () => {
+    const [unit] = cut(`<p>Or <a href="sdk.js" download>download the SDK</a>.</p>`);
+
+    expect(unit).toMatchObject({ state: "translate", source: "Or <0>download the SDK</0>." });
+    expect(render(unit!, "Oppure <0>scarica l'SDK</0>."))
+      .toBe(`Oppure <a href="sdk.js" download>scarica l'SDK</a>.`);
+  });
+
+  it("has its other attributes translated too", () => {
+    const [block, title] = cut(`<p><Banner title="Trouble?" question></Banner></p>`);
+
+    expect(title).toMatchObject({ kind: "attribute", state: "translate", source: "Trouble?" });
+    expect(render(block!, "<0></0>", new Map([[title!.id, "Problemi?"]])))
+      .toBe(`<Banner title="Problemi?" question></Banner>`);
+  });
+});
+
 /**
  * A page marker records where a printed page began. It is not content, in any
  * state: translating "199" is meaningless, and listing it as an exclusion put

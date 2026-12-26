@@ -366,6 +366,9 @@ restano. Riprendere significa ricalcolare cosa manca, non ricordare dove si era.
 Ogni degradazione è dichiarata in `run_event` come codice strutturato: unità
 caduta sul sorgente, documento illeggibile, gruppo che ha esaurito i tentativi,
 astensione della classificazione. Tutte portano il progetto a `incomplete`.
+Ci porta anche un'unità `uncomposable`, che resta com'è nell'originale: non è
+un evento ma un fatto del libro, quindi si conta dalle unità. Il gate (I15)
+verifica solo che sia rimasta identica.
 
 Una superficie che l'autore ha marcato `translate="no"` **non** è una
 degradazione: si dichiara e basta.

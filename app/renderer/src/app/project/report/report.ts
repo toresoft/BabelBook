@@ -2,8 +2,11 @@ import {
   ChangeDetectionStrategy, Component, effect, inject, input, OnDestroy, signal,
 } from "@angular/core";
 import { TranslocoDirective } from "@jsverse/transloco";
-import type { Report } from "../../../../../shared/dto.js";
+import type { Report, ReportLine } from "../../../../../shared/dto.js";
 import { IpcService } from "../../core/ipc.service";
+
+/** The reasons a unit is left exactly as the author wrote it. */
+const UNTOUCHED = new Set(["unreliable-range", "unsupported-content"]);
 
 /**
  * What happened to a book.
@@ -54,6 +57,15 @@ export class ReportView {
     } finally {
       this.loading.set(false);
     }
+  }
+
+  /**
+   * The paragraphs a line is about, when it is about ones left in the original.
+   *
+   * Asked of the code, because samples are whatever an event chose to carry.
+   */
+  untouched(line: ReportLine): Array<{ unitId: string; text: string }> | null {
+    return UNTOUCHED.has(line.code) ? line.samples as Array<{ unitId: string; text: string }> : null;
   }
 
   /** The invariants that failed, first: a passing list is not what is read. */

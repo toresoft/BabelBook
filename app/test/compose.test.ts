@@ -109,6 +109,36 @@ describe("composeEpub", () => {
     expect(existsSync(result.outputPath)).toBe(true);
   });
 
+  /**
+   * Production break: six paragraphs out of twenty-eight thousand had markup
+   * nobody could put back, and the whole book would have been refused for
+   * them at the last step, with everything else translated.
+   */
+  it("leaves a paragraph it cannot put back as it was, and calls the book incomplete", async () => {
+    const { workspace, store, units } = await prepared({
+      documents: [{ path: "OEBPS/c1.xhtml", xhtml: "<p>One</p><p>If <![CDATA[a < b]]> then</p>" }],
+      language: "en",
+    });
+    expect(units.map((unit) => unit.state)).toEqual(["translate", "uncomposable"]);
+    // The second answers to a time when somebody had asked for it anyway: the
+    // row outlives the request, and must not reach the page.
+    for (const unit of units) {
+      await store.putTranslation({
+        unitId: unit.id, text: "Tradotto", cacheKey: "k1", attempts: 1, outcome: "translated",
+      });
+    }
+
+    const result = await composeEpub({
+      workspace, store, cacheKey: "k1", targetLanguage: "it", title: "Book",
+    });
+
+    expect(result.invariants.filter((i) => !i.ok && !i.skipped)).toEqual([]);
+    expect(result.status).toBe("incomplete");
+    const out = await readEpub(await readFile(result.outputPath));
+    expect(out.get("OEBPS/c1.xhtml")!.toString("utf8"))
+      .toContain("<p>Tradotto</p><p>If <![CDATA[a < b]]> then</p>");
+  });
+
   it("says epubcheck did not run when the jar is absent, and never calls that a pass", async () => {
     const { workspace, store } = await prepared(prose);
     process.env.EPUBCHECK_JAR = "/nope/missing.jar";

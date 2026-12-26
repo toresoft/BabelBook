@@ -110,6 +110,9 @@ export async function composeEpub(input: ComposeInput): Promise<ComposeResult> {
       const rendered = new Map<string, string>();
       for (const unit of docUnits) {
         if (unit.owner !== undefined) continue;
+        // What cannot be put back is not touched, not even by a translation
+        // held from a time when somebody had asked for it anyway.
+        if (unit.state === "uncomposable") continue;
         const held = translations.get(unit.id);
         if (held === undefined) continue;
         const markup = render(unit, held.text, translatedAttrs);
@@ -157,7 +160,6 @@ export async function composeEpub(input: ComposeInput): Promise<ComposeResult> {
     before,
     after,
     units,
-    distrusted: units.filter((unit) => unit.state === "uncomposable").length,
     skippedDocs,
     targetLanguage,
     overlaysRemoved: overlaysRemoved.overlays > 0 || overlaysRemoved.audio > 0 ? overlaysRemoved : null,
@@ -185,7 +187,8 @@ export async function composeEpub(input: ComposeInput): Promise<ComposeResult> {
   } else {
     const missing = units.filter((unit) => isWork(unit.state) && !translations.has(unit.id)).length;
     const fellBack = [...translations.values()].filter((held) => held.outcome === "fell-back").length;
-    if (missing > 0 || fellBack > 0) status = "incomplete";
+    const untouched = units.filter((unit) => unit.state === "uncomposable").length;
+    if (missing > 0 || fellBack > 0 || untouched > 0) status = "incomplete";
   }
 
   return { outputPath, invariants, epubcheck, overlaysRemoved, status };

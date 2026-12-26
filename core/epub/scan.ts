@@ -87,6 +87,18 @@ function reportedValue(reported: unknown): string | undefined {
 }
 
 /**
+ * Whether the tag carries this name with no value after it, as HTML allows.
+ *
+ * Quoted values are blanked first, so a word inside one is not mistaken for an
+ * attribute. What comes next has to be a space or the end of the tag: with a
+ * slash there the parser misses that the element closed itself.
+ */
+function isBare(rawTag: string, name: string): boolean {
+  const skeleton = rawTag.replace(/"[^"]*"|'[^']*'/g, '""');
+  return skeleton.split(/\s+/).slice(1).some((word) => word === name || word === `${name}>`);
+}
+
+/**
  * Attribute offsets come from re-reading the raw tag, and each one is confirmed
  * against the value the parser reported. Without the confirmation an attribute
  * that repeats another's text hands back the wrong offset, and a translation
@@ -120,8 +132,10 @@ function attributesOf(
     attrs.push({ name, value: reported, start: span[0], end: span[1] });
   }
 
-  // Every attribute the parser saw must have been located, or an offset is missing.
-  if (seen.size !== Object.keys(attributes).length) reliable = false;
+  // Every attribute the parser saw must have been located, or an offset is
+  // missing. One written without a value has none to miss: there is nothing in
+  // it to translate, and the tag goes back as it came.
+  if (Object.keys(attributes).some((name) => !seen.has(name) && !isBare(rawTag, name))) reliable = false;
   return { attrs, reliable };
 }
 

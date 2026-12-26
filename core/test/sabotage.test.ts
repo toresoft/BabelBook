@@ -23,7 +23,7 @@ describe("sabotages", () => {
 
       const damaged = await sabotage.apply(epub.entries, units);
       const results = checkInvariants({
-        before, after: inspect(damaged), units, distrusted: 0, skippedDocs: [],
+        before, after: inspect(damaged), units, skippedDocs: [],
         targetLanguage: "en", overlaysRemoved: null, skeletonIdentity: true,
       });
 
@@ -42,7 +42,7 @@ describe("sabotages", () => {
     const epub = await readEpub(bytes);
     const model = inspect(epub.entries);
     const results = checkInvariants({
-      before: model, after: model, units: [], distrusted: 0, skippedDocs: [],
+      before: model, after: model, units: [], skippedDocs: [],
       targetLanguage: "en", overlaysRemoved: null, skeletonIdentity: true,
     });
     expect(results.filter((r) => !r.ok)).toEqual([]);

@@ -47,6 +47,16 @@
         @for (line of found.degradations; track line.code) {
           <li [attr.data-testid]="'degradation-' + line.code">
             {{ t('codes.' + line.code) }} — {{ t('report.times', { count: line.count }) }}
+            @if (untouched(line); as left) {
+              <ul data-testid="untouched">
+                @for (unit of left; track unit.unitId) {
+                  <li>{{ unit.text }} <span class="report__details">{{ unit.unitId }}</span></li>
+                }
+                @if (line.count > left.length) {
+                  <li class="report__none">{{ t('report.moreUntouched', { count: line.count - left.length }) }}</li>
+                }
+              </ul>
+            }
           </li>
         }
       </ul>

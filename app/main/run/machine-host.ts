@@ -49,13 +49,23 @@ function stateValue(actor: ProjectActor): ProjectState {
   return actor.getSnapshot().value as ProjectState;
 }
 
+/**
+ * What the runs declared, and the paragraphs that stay in the original.
+ *
+ * The second are counted from the units and not from an event: they are a fact
+ * about the book as it stands, and the day a version learns to handle them the
+ * book must be able to end `done`.
+ */
 function degradationCount(db: DatabaseSync, projectId: string): number {
   const row = db.prepare(`
-    SELECT count(*) AS total
-      FROM run_event e
-      JOIN run r ON r.id = e.run_id
-     WHERE r.project_id = ? AND e.severity = 'degradation'
-  `).get(projectId) as { total: number };
+    SELECT (SELECT count(*)
+              FROM run_event e
+              JOIN run r ON r.id = e.run_id
+             WHERE r.project_id = ? AND e.severity = 'degradation')
+         + (SELECT count(*)
+              FROM unit
+             WHERE project_id = ? AND coalesce(forced_state, state) = 'uncomposable') AS total
+  `).get(projectId, projectId) as { total: number };
   return row.total;
 }
 

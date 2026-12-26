@@ -31,7 +31,7 @@ export async function recutUnits(db: DatabaseSync, projectId: string): Promise<n
   const stale = db.prepare(`
     SELECT u.id, u.unit_id, d.zip_path AS doc, u.range_start, u.range_end, u.raw_text
       FROM unit u JOIN project_document d ON d.id = u.document_id
-     WHERE u.project_id = ? AND u.state = 'uncomposable' AND u.reason = 'unsupported-content'
+     WHERE u.project_id = ? AND u.state = 'uncomposable'
   `).all(projectId) as unknown as StaleRow[];
   if (stale.length === 0) return 0;
 

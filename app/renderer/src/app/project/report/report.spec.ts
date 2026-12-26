@@ -100,6 +100,40 @@ describe("ReportView", () => {
     expect(text).not.toContain("unit-fell-back");
   });
 
+  /**
+   * "Incomplete" is only useful with the name of what is missing: without it
+   * the reader has twenty-eight thousand paragraphs to look through.
+   */
+  it("shows the paragraphs left in the original, and says how many more there are", async () => {
+    const text = await render({
+      ...base,
+      status: "incomplete",
+      degradations: [{
+        code: "unsupported-content", severity: "degradation", count: 7,
+        samples: [{ unitId: "c1.xhtml#4", text: "When a < b they were not." }],
+      }],
+    });
+
+    expect(text).toContain("When a < b they were not.");
+    expect(text).toContain("c1.xhtml#4");
+    expect(text).toContain(catalogue.report["moreUntouched"].replace("{{count}}", "6"));
+  });
+
+  it("does not take the payload of another event for a paragraph", async () => {
+    const { fixture } = mount(bridge({
+      ...base,
+      status: "incomplete",
+      degradations: [{
+        code: "unit-fell-back", severity: "degradation", count: 7,
+        samples: [{ unitId: "c1.xhtml#4", reason: "marker-lost", attempts: 3 }, "raw"],
+      }],
+    }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector("[data-testid='untouched']")).toBeNull();
+  });
+
   it("keeps declarations out of the degradations list", async () => {
     const text = await render({
       ...base,

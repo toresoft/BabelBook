@@ -16,8 +16,6 @@ export interface CheckInput {
   before: EpubModel;
   after: EpubModel;
   units: TranslationUnit[];
-  /** units whose range could not be trusted */
-  distrusted: number;
   skippedDocs: Array<{ path: string; reason: string }>;
   targetLanguage: string;
   overlaysRemoved: { overlays: number; audio: number } | null;
@@ -248,14 +246,21 @@ export function checkInvariants(input: CheckInput): InvariantResult[] {
     ),
   );
 
-  // I15
-  results.push(
-    result(
-      "I15",
-      "no discarded units",
-      input.distrusted === 0 ? [] : [`${input.distrusted} units had an unreliable range`],
-    ),
-  );
+  // I15 — what we do not know how to put back, we do not touch. Having such a
+  // paragraph is a degradation, declared elsewhere; here it is only checked
+  // that leaving it alone is what happened. In order, and never the same place
+  // twice, or one copy of a repeated paragraph would answer for the other.
+  {
+    const details: string[] = [];
+    const reached = new Map<string, number>();
+    for (const unit of units) {
+      if (unit.state !== "uncomposable" || unit.owner !== undefined) continue;
+      const at = after.documents[unit.doc]?.indexOf(unit.raw, reached.get(unit.doc) ?? 0) ?? -1;
+      if (at === -1) details.push(`${unit.id} was to be left alone, and is not as it was`);
+      else reached.set(unit.doc, at + unit.raw.length);
+    }
+    results.push(result("I15", "untouchable units left as they were", details));
+  }
 
   // I16
   results.push(
