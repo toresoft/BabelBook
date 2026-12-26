@@ -163,6 +163,23 @@ describe("NewProject", () => {
       .textContent).toContain(phrases.newProject["reasoningHint"]!);
   });
 
+  /** The package said `it`, the form offered `it`, and the text was English. */
+  it("says when a book is already in the language it is going into, until it is put right", async () => {
+    const { fixture } = mount(bridge({ "project.create": { ...analysed, declaredLanguage: "it" } }));
+    await chosen(fixture);
+    fixture.detectChanges();
+    const warning = (): HTMLElement | null =>
+      fixture.nativeElement.querySelector("[data-testid=same-language]");
+
+    expect(warning()?.textContent).toContain(phrases.newProject["sameLanguage"]);
+    // A warning, not a refusal: the declaration may be the thing that is right.
+    expect(fixture.componentInstance.canCreate()).toBe(true);
+
+    fixture.componentInstance.sourceLanguage.set("en");
+    fixture.detectChanges();
+    expect(warning()).toBeNull();
+  });
+
   it("asks before abandoning the project it just analysed, and keeps it when refused", async () => {
     const { fixture, invoke } = mount(bridge({ "ui.confirm": { confirmed: false } }));
     await chosen(fixture);

@@ -117,6 +117,48 @@ describe("Library", () => {
     expect(alert()).toBeNull();
   });
 
+  /** The tile's button starts a book without passing by the screen that warns. */
+  describe("starting a book already in the language it is going into", () => {
+    const suspicious = {
+      ...summary, state: "ready" as const, sourceLanguage: "it", progress: { done: 0, total: 9 },
+    };
+    const press = async (project: ProjectSummary, confirmed: boolean) => {
+      const { fixture, invoke } = mount({ "projects.list": [project], "ui.confirm": { confirmed } });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      fixture.nativeElement.querySelector("[data-testid=start], [data-testid=resume]").click();
+      await fixture.whenStable();
+      return invoke;
+    };
+
+    it("asks first, naming the book and the language, and takes no for an answer", async () => {
+      const invoke = await press(suspicious, false);
+
+      expect(calls(invoke, "ui.confirm")[0]![1])
+        .toEqual({ kind: "sameLanguage", detail: { title: "A Book", language: "italiano" } });
+      expect(calls(invoke, "run.start")).toHaveLength(0);
+    });
+
+    it("starts it when the answer is yes", async () => {
+      expect(calls(await press(suspicious, true), "run.start")).toHaveLength(1);
+    });
+
+    /** Whoever let it translate has answered already. */
+    it("does not ask again once something is translated", async () => {
+      const invoke = await press({ ...suspicious, state: "paused", progress: { done: 3, total: 9 } }, false);
+
+      expect(calls(invoke, "ui.confirm")).toHaveLength(0);
+      expect(calls(invoke, "run.start")).toHaveLength(1);
+    });
+
+    it("asks nothing of a book whose languages differ", async () => {
+      const invoke = await press({ ...suspicious, sourceLanguage: "en" }, false);
+
+      expect(calls(invoke, "ui.confirm")).toHaveLength(0);
+      expect(calls(invoke, "run.start")).toHaveLength(1);
+    });
+  });
+
   it("tells the state at a glance, not as a grey word among the others", async () => {
     const { fixture } = mount();
     await fixture.whenStable();

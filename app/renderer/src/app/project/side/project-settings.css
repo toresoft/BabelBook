@@ -5,6 +5,7 @@
 .detail__form { display: grid; gap: 0.75rem; }
 .detail__form label { display: grid; gap: 0.25rem; font-size: 0.9rem; }
 .detail__form small { color: var(--text-muted); font-size: 0.8rem; }
+.detail__form .prefs__warning { color: var(--warning); }
 .detail__form .input, .detail__form .select, .detail__form .textarea { width: 100%; }
 
 /* The checkbox rows are labels too, and `.detail__form label` above is the

@@ -45,6 +45,7 @@
     "last": "Last page"
   },
   "project": {
+    "sameLanguage": "The book is marked as written in the language it is to be translated into. If the text is in another one, correct the source language before starting: the model takes it at its word.",
     "startFailed": "The translation did not start.",
     "back": "Back to the library",
     "tabs": {
@@ -114,7 +115,8 @@
     "failed": "The run stopped",
     "layout": "Fixed layout",
     "overlays": "The audio will not follow the translation",
-    "noDescription": "No description"
+    "noDescription": "No description",
+    "sameLanguage": "Source and target are the same"
   },
   "phaseCounts": {
     "analyze": "{{done}} of {{total}}",
@@ -130,6 +132,7 @@
     "analysing": "Reading the book…",
     "targetLanguage": "Target language",
     "sourceLanguage": "Source language",
+    "sameLanguage": "This is the target language too. If the book is written in another one, put its code here, for example “en”: the model takes it at its word.",
     "description": "What there is to know about this book",
     "descriptionHint": "Series, characters, register: the translation reads this.",
     "create": "Create",
@@ -486,6 +489,7 @@
     "abandon": "Abandon",
     "disconnect": "Disconnect",
     "apply": "Apply",
+    "startAnyway": "Start anyway",
     "deleteProject": {
       "message": "Delete “{{title}}”? The project, its workspace and the translated EPUB will be removed."
     },
@@ -494,6 +498,9 @@
     },
     "deleteProvider": {
       "message": "Disconnect “{{name}}”? Its encrypted key will be removed too."
+    },
+    "sameLanguage": {
+      "message": "“{{title}}” is marked as written in {{language}}, the very language it is to be translated into. If the text is in another one, cancel and correct the source language in the project's settings: the model takes it at its word. Start the translation anyway?"
     },
     "contractChange": {
       "message": "Change the model or a language of “{{title}}”? The {{done}} units already translated were tied to the previous configuration: they stay on disk, but they will stop counting."

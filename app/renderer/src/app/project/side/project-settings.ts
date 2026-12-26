@@ -9,6 +9,7 @@ import {
   type Provider,
   type ReasoningLevel,
 } from "../../../../../shared/dto.js";
+import { sameLanguage } from "../../../../../shared/languages.js";
 import { IpcService } from "../../core/ipc.service";
 import { TARGET_LANGUAGES } from "../../core/languages";
 import { ModelPicker } from "../../core/model-picker";
@@ -68,6 +69,9 @@ export class ProjectSettings {
     const model = this.chosenProvider()?.models.find((m) => m.id === this.modelId()) ?? null;
     return model?.capabilities?.reasoning === true;
   });
+
+  /** The same warning the creation form gives, where the mistake can be undone. */
+  readonly sameLanguage = computed(() => sameLanguage(this.sourceLanguage(), this.targetLanguage()));
 
   readonly canSave = computed(() => this.providerId() !== null && this.modelId() !== null);
 

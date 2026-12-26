@@ -100,6 +100,20 @@ describe("ui.confirm", () => {
     }
   });
 
+  it("asks before spending on a book already in the language it is going into", async () => {
+    const { deps, questions } = await scene(false);
+
+    const answer = await buildHandlers(deps)["ui.confirm"]({
+      kind: "sameLanguage", detail: { title: "Le API", language: "italiano" },
+    });
+
+    expect(answer).toEqual({ confirmed: false });
+    expect(questions[0]!.message).toContain("Le API");
+    expect(questions[0]!.message).toContain("italiano");
+    // Nothing is destroyed here: the verb is the one of the button pressed.
+    expect(questions[0]!.verify).toBe("Avvia comunque");
+  });
+
   it("disconnects a provider rather than deleting it, and says what goes with it", async () => {
     const { deps, questions } = await scene(true);
 

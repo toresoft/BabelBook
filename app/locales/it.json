@@ -45,6 +45,7 @@
     "last": "Ultima pagina"
   },
   "project": {
+    "sameLanguage": "Il libro risulta scritto nella lingua in cui va tradotto. Se il testo è in un'altra lingua, correggi quella di partenza prima di avviare: il modello la prende per buona.",
     "startFailed": "La traduzione non è partita.",
     "back": "Torna alla libreria",
     "tabs": {
@@ -114,7 +115,8 @@
     "failed": "La corsa si è fermata",
     "layout": "Impaginazione fissa",
     "overlays": "L'audio non seguirà la traduzione",
-    "noDescription": "Manca la descrizione"
+    "noDescription": "Manca la descrizione",
+    "sameLanguage": "Partenza e destinazione coincidono"
   },
   "phaseCounts": {
     "analyze": "{{done}} di {{total}}",
@@ -130,6 +132,7 @@
     "analysing": "Lettura del libro in corso…",
     "targetLanguage": "Lingua di destinazione",
     "sourceLanguage": "Lingua di partenza",
+    "sameLanguage": "È anche la lingua di destinazione. Se il libro è scritto in un'altra lingua, metti qui il codice di quella giusta, per esempio «en»: il modello la prende per buona.",
     "description": "Cosa c'è da sapere su questo libro",
     "descriptionHint": "Serie, personaggi, registro: la traduzione lo legge.",
     "create": "Crea",
@@ -486,6 +489,7 @@
     "abandon": "Abbandona",
     "disconnect": "Disconnetti",
     "apply": "Applica",
+    "startAnyway": "Avvia comunque",
     "deleteProject": {
       "message": "Eliminare «{{title}}»? Il progetto, il suo spazio di lavoro e l'EPUB tradotto verranno cancellati."
     },
@@ -494,6 +498,9 @@
     },
     "deleteProvider": {
       "message": "Disconnettere «{{name}}»? Anche la sua chiave cifrata verrà rimossa."
+    },
+    "sameLanguage": {
+      "message": "«{{title}}» risulta scritto in {{language}}, la stessa lingua in cui va tradotto. Se il testo è in un'altra lingua, annulla e correggi la lingua di partenza nelle impostazioni del progetto: il modello la prende per buona. Avviare comunque la traduzione?"
     },
     "contractChange": {
       "message": "Cambiare modello o lingua di «{{title}}»? Le {{done}} unità già tradotte erano legate alla configurazione precedente: restano sul disco, ma smetteranno di contare."

@@ -12,6 +12,7 @@ import { IpcService } from "../core/ipc.service";
 import { TARGET_LANGUAGES } from "../core/languages";
 import { ModelPicker } from "../core/model-picker";
 import { estimate } from "../../../../shared/estimate.js";
+import { sameLanguage } from "../../../../shared/languages.js";
 
 @Component({
   selector: "bb-new-project",
@@ -60,6 +61,9 @@ export class NewProject {
 
   /** A provider with no models cannot be chosen from, so it does not count. */
   readonly usable = computed(() => this.providers().filter((provider) => provider.models.length > 0));
+
+  /** A warning and not a refusal: the declaration may be the thing that is right. */
+  readonly sameLanguage = computed(() => sameLanguage(this.sourceLanguage(), this.targetLanguage()));
 
   readonly canCreate = computed(() => this.providerId() !== null && this.modelId() !== null);
 

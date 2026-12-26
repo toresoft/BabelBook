@@ -37,10 +37,10 @@ export const DEFAULT_SETTINGS: Settings = {
  * silently does nothing.
  */
 
-/** The destructive acts that are asked about before they happen. */
+/** The acts that destroy or spend, and are asked about before they happen. */
 export const CONFIRM_KINDS = [
   "deleteProject", "deleteProvider", "deleteGlossary",
-  "abandonProject", "contractChange",
+  "abandonProject", "contractChange", "sameLanguage",
 ] as const;
 export type ConfirmKind = (typeof CONFIRM_KINDS)[number];
 

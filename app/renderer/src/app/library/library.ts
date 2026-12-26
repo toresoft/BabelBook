@@ -8,6 +8,7 @@ import { isBucket } from "../../../../shared/buckets.js";
 import type { ProjectSummary, Provider } from "../../../../shared/dto.js";
 import { IpcService } from "../core/ipc.service";
 import { tell, type Told } from "../core/failure";
+import { mayStart } from "../core/start";
 import { tone as toneOf, type Tone } from "../core/tones";
 
 @Component({
@@ -123,6 +124,7 @@ export class Library implements OnDestroy {
   /** Start and resume are the same command: the machine decides which is lawful. */
   async onStart(project: ProjectSummary): Promise<void> {
     this.startFailure.set(null);
+    if (!(await mayStart(this.#ipc, project, this.#transloco.getActiveLang()))) return;
     try {
       await this.#ipc.invoke("run.start", { projectId: project.id });
     } catch (error) {

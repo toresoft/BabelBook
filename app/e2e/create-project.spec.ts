@@ -88,6 +88,58 @@ test("creates a project from an EPUB and shows it in the library", async () => {
 });
 
 /**
+ * The package may be wrong about its own language, and the run believes it.
+ *
+ * Followed the whole way round because the warning lives in three places: the
+ * form that brings the book in, the question before the first spend, and the
+ * column where the book is read about afterwards.
+ */
+test("warns before translating a book into the language it claims to be in", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "babelbook-same-"));
+  const epub = await fixture(dir, "book.epub", {
+    title: "Mislabelled", language: "it",
+    documents: [{ path: "OEBPS/c1.xhtml", xhtml: "<p>One</p><p>Two</p>" }],
+  });
+  const { app, window } = await launch(dir, epub);
+  // No test can press a native box: it answers for itself, and keeps the words.
+  await app.evaluate(({ dialog }) => {
+    const box = dialog as unknown as { showMessageBox: unknown; asked: string[] };
+    box.asked = [];
+    box.showMessageBox = async (...args: Array<{ message?: string }>) => {
+      box.asked.push(args.at(-1)?.message ?? "");
+      return { response: 0, checkboxChecked: false };
+    };
+  });
+
+  await window.getByTestId("new-project").click();
+  await window.getByTestId("choose-epub").click();
+  await window.getByTestId("target-language").selectOption("it");
+  await expect(window.getByTestId("same-language")).toBeVisible();
+  await window.getByTestId("create").click();
+
+  const tile = window.getByTestId("library").locator("li.tile").first();
+  await tile.getByTestId("start").click();
+  await expect.poll(() => app.evaluate(({ dialog }) =>
+    (dialog as unknown as { asked: string[] }).asked)).toEqual([expect.stringContaining("Mislabelled")]);
+  // Refused, so nothing moved: the button is still the one that starts it.
+  await expect(tile.getByTestId("start")).toBeVisible();
+
+  await tile.locator("a.tile__title").click();
+  await window.getByTestId("alert-language").getByTestId("alert-settings").click();
+  await expect(window.getByTestId("edit-same-language")).toBeVisible();
+  await window.getByTestId("edit-source-language").fill("en");
+  await expect(window.getByTestId("edit-same-language")).toHaveCount(0);
+  await window.getByTestId("edit-save").click();
+  await expect(window.getByTestId("alert-language")).toHaveCount(0);
+
+  await window.getByTestId("project-start").click();
+  await settled(window);
+  expect(await app.evaluate(({ dialog }) =>
+    (dialog as unknown as { asked: string[] }).asked.length)).toBe(1);
+  await app.close();
+});
+
+/**
  * A card is one target, not a word inside one.
  *
  * The title is still the link — it names the card for anything that reads

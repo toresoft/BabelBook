@@ -202,6 +202,7 @@ export function confirmQuestion(
       kind === "abandonProject" ? "confirm.abandon"
       : kind === "deleteProvider" ? "confirm.disconnect"
       : kind === "contractChange" ? "confirm.apply"
+      : kind === "sameLanguage" ? "confirm.startAnyway"
       : "confirm.delete",
     ),
   };

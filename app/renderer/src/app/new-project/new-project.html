@@ -112,6 +112,9 @@
       {{ t('newProject.sourceLanguage') }}
       <input class="input" data-testid="source-language" [ngModel]="sourceLanguage()"
              (ngModelChange)="sourceLanguage.set($event)" />
+      @if (sameLanguage()) {
+        <small class="new__warning" data-testid="same-language">{{ t('newProject.sameLanguage') }}</small>
+      }
     </label>
 
     <label>

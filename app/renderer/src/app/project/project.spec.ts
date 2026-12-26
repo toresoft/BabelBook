@@ -148,6 +148,24 @@ describe("Project", () => {
     expect(alert()).toBeNull();
   });
 
+  it("asks before starting a book already in the language it is going into", async () => {
+    const answer = bridge({ ...detail, state: "ready", actions: ["START"], sourceLanguage: "it",
+      progress: { done: 0, total: 10 } });
+    let confirmed = false;
+    const invoke = vi.fn(async (channel: string, payload?: unknown) =>
+      channel === "ui.confirm" ? { confirmed } : answer(channel, payload));
+    const { fixture } = mount(invoke as unknown as ReturnType<typeof bridge>);
+    await fixture.whenStable();
+    const started = () => invoke.mock.calls.filter(([channel]) => channel === "run.start").length;
+
+    await fixture.componentInstance.start();
+    expect(started()).toBe(0);
+
+    confirmed = true;
+    await fixture.componentInstance.start();
+    expect(started()).toBe(1);
+  });
+
   /**
    * A book composed wrong stayed composed wrong: `done` allowed nothing, so
    * the screen showed no button and the only way out was to translate the

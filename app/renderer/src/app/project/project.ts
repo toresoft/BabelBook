@@ -6,6 +6,7 @@ import { TranslocoDirective, TranslocoService } from "@jsverse/transloco";
 import { RUN_PHASES, type ProjectDetail, type RunPhase } from "../../../../shared/dto.js";
 import { tell, type Told } from "../core/failure";
 import { IpcService } from "../core/ipc.service";
+import { mayStart } from "../core/start";
 import { Exclusions } from "./exclusions/exclusions";
 import { ReportView } from "./report/report";
 import { Side } from "./side/side";
@@ -202,6 +203,8 @@ export class Project implements OnDestroy {
 
   async start(): Promise<void> {
     this.startFailure.set(null);
+    const found = this.project();
+    if (found !== null && !(await mayStart(this.#ipc, found, this.#transloco.getActiveLang()))) return;
     try {
       await this.#ipc.invoke("run.start", { projectId: this.id() });
     } catch (error) {

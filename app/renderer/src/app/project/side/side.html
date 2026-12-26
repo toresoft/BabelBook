@@ -92,7 +92,7 @@
               @if (hintOf(card); as hint) {
                 <p class="side__alert-hint">{{ hint }}</p>
               }
-              @if (card.kind === "stopped" && settingsHelp()) {
+              @if (settingsHelp(card)) {
                 <button type="button" class="btn btn-xs" data-testid="alert-settings"
                         (click)="editOpen.set(true)">{{ t('project.edit') }}</button>
               }

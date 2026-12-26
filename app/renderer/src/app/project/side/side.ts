@@ -3,6 +3,7 @@ import {
 } from "@angular/core";
 import { TranslocoDirective, TranslocoService } from "@jsverse/transloco";
 import type { IpcFailure, LogLine, ProjectDetail } from "../../../../../shared/dto.js";
+import { sameLanguage } from "../../../../../shared/languages.js";
 import { IpcService } from "../../core/ipc.service";
 import { between, spell } from "../../core/durations";
 import { tell } from "../../core/failure";
@@ -16,13 +17,14 @@ const ACTION_TESTIDS = { START: "project-start", PAUSE: "project-pause" } as con
 
 /** One card of the things worth knowing before spending. */
 interface AlertCard {
-  kind: "stopped" | "layout" | "overlays" | "description";
+  kind: "stopped" | "language" | "layout" | "overlays" | "description";
   testid: string;
   tone: "danger" | "warning" | "muted";
 }
 
 /** The card's title, keyed by catalogue; the stopped card carries two, by state. */
 const ALERT_TITLES: Record<Exclude<AlertCard["kind"], "stopped">, string> = {
+  language: "alerts.sameLanguage",
   layout: "alerts.layout",
   overlays: "alerts.overlays",
   description: "alerts.noDescription",
@@ -142,7 +144,7 @@ export class Side implements OnDestroy {
    * The cards the column shows before anything is spent on the book: why the
    * last run stopped, what the translation will not keep, what would help it.
    *
-   * At most three, each built from a fact the project already holds — a card
+   * A handful at most, each built from a fact the project already holds — a card
    * that asked the main process a question would be a second screen inside
    * this one.
    */
@@ -159,6 +161,9 @@ export class Side implements OnDestroy {
         testid: "alert-stopped",
         tone: found.state === "failed" ? "danger" : "warning",
       });
+    }
+    if (sameLanguage(found.sourceLanguage, found.targetLanguage)) {
+      cards.push({ kind: "language", testid: "alert-language", tone: "warning" });
     }
     if (found.layout !== "reflowable") cards.push({ kind: "layout", testid: "alert-layout", tone: "warning" });
     if (found.hasOverlays) cards.push({ kind: "overlays", testid: "alert-overlays", tone: "warning" });
@@ -185,6 +190,7 @@ export class Side implements OnDestroy {
   }
 
   bodyOf(card: AlertCard): string | null {
+    if (card.kind === "language") return this.#transloco.translate("project.sameLanguage");
     if (card.kind === "layout") return this.#transloco.translate("project.fixedLayout");
     if (card.kind === "overlays") return this.#transloco.translate("overlays.warning");
     if (card.kind === "description") return this.#transloco.translate("project.noDescription");
@@ -200,7 +206,9 @@ export class Side implements OnDestroy {
   }
 
   /** True where the fix is in Settings rather than in pressing Resume. */
-  settingsHelp(): boolean {
+  settingsHelp(card: AlertCard): boolean {
+    if (card.kind === "language") return this.canEdit();
+    if (card.kind !== "stopped") return false;
     const fault = this.#stopped()?.fault;
     return fault === "config" || fault === "exhausted";
   }

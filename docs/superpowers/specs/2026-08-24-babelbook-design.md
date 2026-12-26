@@ -288,6 +288,9 @@ originale è ancora lì.
    è ancora configurato la lingua resta da confermare e la si chiede all'utente:
    la creazione di un progetto non si blocca mai su una chiamata di rete. La
    lingua sorgente è opzionale davvero, non un flag obbligatorio.
+   Una lingua dichiarata uguale a quella di destinazione è quasi sempre
+   sbagliata, ma non è un rifiuto: si avvisa dove si può correggere e si chiede
+   conferma al primo avvio, finché non c'è nulla di tradotto.
 
 Le fasi 1 e 2 sono deterministiche e locali: nessuna rete, nessun costo. Alla
 fine il progetto è `ready`.

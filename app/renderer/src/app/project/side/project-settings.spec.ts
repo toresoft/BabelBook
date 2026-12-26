@@ -143,6 +143,19 @@ describe("ProjectSettings", () => {
     expect(calls(invoke, "project.update")).toHaveLength(1);
   });
 
+  it("says when the two languages are the same, where they can be put right", async () => {
+    const { fixture } = mount(detail({ sourceLanguage: "it" }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const warning = (): HTMLElement | null =>
+      fixture.nativeElement.querySelector("[data-testid=edit-same-language]");
+    expect(warning()).not.toBeNull();
+
+    fixture.componentInstance.sourceLanguage.set("en");
+    fixture.detectChanges();
+    expect(warning()).toBeNull();
+  });
+
   it("does not ask when only the endpoint changes", async () => {
     const other: Provider = { ...provider, id: "pv2", name: "Other" };
     const { fixture, invoke } = mount(

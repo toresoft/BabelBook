@@ -441,6 +441,28 @@ describe("Side", () => {
       .toContain("danger");
   });
 
+  /** For the books already in, which no form will ever show again. */
+  it("warns that the two languages are the same, and opens the way to correct them", async () => {
+    const { fixture } = mount({ sourceLanguage: "it" });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const card = fixture.nativeElement.querySelector("[data-testid=alert-language]");
+    expect(card.textContent).toContain(it_IT.project.sameLanguage);
+    expect(card.className).toContain("warning");
+    card.querySelector("[data-testid=alert-settings]").click();
+    expect(fixture.componentInstance.editOpen()).toBe(true);
+  });
+
+  it("does not offer the correction while the engine is alive", async () => {
+    const { fixture } = mount({ sourceLanguage: "it", state: "running" });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const card = fixture.nativeElement.querySelector("[data-testid=alert-language]");
+    expect(card.querySelector("[data-testid=alert-settings]")).toBeNull();
+  });
+
   it("says nothing when there is nothing to say", async () => {
     const { fixture } = mount({ ...detail, description: "C'è." });
     await fixture.whenStable();
