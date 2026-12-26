@@ -157,7 +157,7 @@ export async function translateChunk(input: ChunkInput): Promise<ChunkOutcome> {
 
     const validation = validate(
       result.text, pending, result.finishReason, input.chunk.context.targetLanguage,
-      structured ? "schema" : "text",
+      structured ? "schema" : "text", input.chunk.context.sourceLanguage,
     );
     for (const [unitId, text] of validation.accepted) translated.set(unitId, text);
     names.push(...validation.names);

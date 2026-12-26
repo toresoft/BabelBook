@@ -1,4 +1,6 @@
 import type { TranslationUnit } from "../epub/index.ts";
+import { languageName } from "./instructions.ts";
+import { leftInSource } from "./leftover.ts";
 import type { Declaration } from "./observed.ts";
 import { parseSchemaResponse } from "./schema.ts";
 import { foreignScript } from "./script.ts";
@@ -13,7 +15,8 @@ export type RejectionCode =
   | "duplicate-id"          // level 4: the same unit answered twice
   | "missing-id"            // level 4: a requested unit never came back
   | "placeholder-mismatch"  // level 5: the markup did not survive
-  | "wrong-script";         // level 6: answered in a language nobody asked for
+  | "wrong-script"          // level 6: answered in a language nobody asked for
+  | "untranslated";         // level 7: a sentence handed back as it was
 
 export interface Rejection {
   /** Null when the fault is the answer's as a whole. */
@@ -23,7 +26,7 @@ export interface Rejection {
 }
 
 export interface Validation {
-  /** Unit id to translated text, for everything that passed all six levels. */
+  /** Unit id to translated text, for everything that passed all seven levels. */
   accepted: Map<string, string>;
   rejections: Rejection[];
   /** The answer stopped because it ran out of output budget. */
@@ -33,7 +36,7 @@ export interface Validation {
    *
    * They travel with the validation because this is where the answer was
    * already read: parsing it a second time to reach them would be paying twice
-   * for the same string. Unjudged because the six levels are about what a
+   * for the same string. Unjudged because the levels are about what a
    * translation must be, and a declared rendering is not a translation — what
    * makes one believable is the book, which this level does not hold.
    */
@@ -80,7 +83,7 @@ function placeholdersSurvived(source: string, translated: string): string | null
 }
 
 /**
- * A chunk's answer, held to six levels.
+ * A chunk's answer, held to seven levels.
  *
  * Each level stops what it catches and keeps everything else: a retry that
  * resent the whole chunk would pay again for units that were already right,
@@ -93,6 +96,9 @@ function placeholdersSurvived(source: string, translated: string): string | null
  * Level 6 is the one that had to be added after a book shipped. Five levels
  * all ask whether the answer has the right shape, and a translation into the
  * wrong language has exactly the right shape.
+ *
+ * Level 7 is the same lesson learnt again: an answer in no other language at
+ * all has the right shape and the right script.
  */
 export function validate(
   raw: string,
@@ -101,6 +107,8 @@ export function validate(
   targetLanguage: string,
   /** Which contract the answer travelled under. The levels below are the same. */
   format: "text" | "schema",
+  /** Null stands level 7 down: a book whose language is not known proves nothing. */
+  sourceLanguage: string | null = null,
 ): Validation {
   const truncated = finishReason === "length";
   const parsed = format === "schema" ? parseSchemaResponse(raw) : parseResponse(raw);
@@ -183,6 +191,19 @@ export function validate(
         unitId: line.unitId,
         code: "wrong-script",
         detail: `answered in ${foreign}, which ${targetLanguage} is not written in`,
+      });
+      continue;
+    }
+
+    // Level 7 — a sentence that was never translated. Not asked of a line
+    // already suspected of being code: that one is right to come back as it is.
+    if (sourceLanguage !== null && unit.state !== "maybe-code"
+      && leftInSource(unit.source, line.text, sourceLanguage, targetLanguage)) {
+      rejections.push({
+        unitId: line.unitId,
+        code: "untranslated",
+        detail: `came back in ${languageName(sourceLanguage)}, word for word:`
+          + ` write it in ${languageName(targetLanguage)}`,
       });
       continue;
     }

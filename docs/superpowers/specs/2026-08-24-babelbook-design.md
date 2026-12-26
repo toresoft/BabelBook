@@ -319,10 +319,12 @@ fine il progetto è `ready`.
    cinque livelli — struttura, estrazione, decodifica, insieme esatto degli id,
    segnaposto — e ritentativo mirato che rimanda solo le unità rifiutate con la
    diagnosi. Ogni unità confermata viene scritta subito: è questo che rende la
-   pausa gratuita. Il gruppo porta con sé la descrizione del libro, che non
-   entra nella chiave di cache: come un termine approvato, guida ciò che resta
-   da fare. I termini si cercano come parole intere, con plurali e maiuscole,
-   mai come sequenze di lettere.
+   pausa gratuita. Si rifiuta anche la prosa tornata identica all'originale,
+   riconosciuta dalle parole piccole della lingua di partenza; nomi, titoli,
+   riferimenti e codice possono restare uguali. Il gruppo porta con sé la
+   descrizione del libro, che non entra nella chiave di cache: come un termine
+   approvato, guida ciò che resta da fare. I termini si cercano come parole
+   intere, con plurali e maiuscole, mai come sequenze di lettere.
 9. **Creazione EPUB** — costruzione dello scheletro, riempimento, riscrittura
    del solo `dc:language` e di `dcterms:modified`, rimozione degli overlay se
    il libro ne ha, scrittura dello zip. Poi il

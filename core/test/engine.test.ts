@@ -58,7 +58,31 @@ describe("translateChunk", () => {
     expect(inWords.calls[0].system).toContain("UNITS");
   });
 
-  /** The six levels hold whichever way the answer travelled. */
+  it("asks again for a sentence that came back in the original, and says so", async () => {
+    const backend = new FakeBackend([
+      ok("[u:c1.xhtml#1]\nI smiled at him.\n[u:c1.xhtml#2]\nPoi uscì.", 2),
+      ok("[u:c1.xhtml#1]\nGli sorrisi.", 1),
+    ]);
+    const out = await translateChunk({
+      chunk: chunk([unit(1, "I smiled at him."), unit(2, "Then he left.")]), terms: [], backend,
+    });
+
+    expect(backend.prompts[1]).toContain("c1.xhtml#1: untranslated");
+    expect(backend.prompts[1]).not.toContain("Then he left.\nEND");
+    expect(out.translated.get("c1.xhtml#1")).toBe("Gli sorrisi.");
+  });
+
+  it("does not call a sentence translated when it never came back in the other language", async () => {
+    const out = await translateChunk({
+      chunk: chunk([unit(1, "I smiled at him.")]), terms: [],
+      backend: fakeBackend({ answer: ok("[u:c1.xhtml#1]\nI smiled at him.", 1) }),
+    });
+
+    expect(out.attempts).toBe(3);
+    expect(out.fellBack).toEqual([{ unitId: "c1.xhtml#1", reason: "untranslated" }]);
+  });
+
+  /** The levels hold whichever way the answer travelled. */
   it("holds a schema answer to the same levels", async () => {
     const backend = new FakeBackend(
       [JSON.stringify({ units: [{ id: "c1.xhtml#1", text: "步骤四：遵守法规与隐私" }] }),

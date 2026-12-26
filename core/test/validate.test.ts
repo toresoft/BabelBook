@@ -42,6 +42,29 @@ describe("validate", () => {
     expect(result.rejections).toEqual([]);
   });
 
+  /** What a sentence is, and what may come back as it was, is `leftover.test.ts`'s business. */
+  it("level 7: rejects a sentence handed back as it was, and keeps a name", () => {
+    const result = validate(
+      "UNITS 2\n[u:c1.xhtml#1]\nI smiled at him.\n[u:c1.xhtml#2]\nGrand Junction\nEND",
+      [unit(1, "I smiled at him."), unit(2, "Grand Junction")], "stop", "it", "text", "en",
+    );
+
+    expect(result.rejections).toEqual([{
+      unitId: "c1.xhtml#1", code: "untranslated",
+      detail: "came back in English, word for word: write it in Italian",
+    }]);
+    expect([...result.accepted.keys()]).toEqual(["c1.xhtml#2"]);
+  });
+
+  /** The unit is already suspected of being code, and code is right to come back unchanged. */
+  it("level 7: takes back a suspected line of code as it was", () => {
+    const suspected = { ...unit(1, "window.require is not a function"), state: "maybe-code" as const };
+    const result = validate(
+      `UNITS 1\n[u:c1.xhtml#1]\n${suspected.source}\nEND`, [suspected], "stop", "it", "text", "en",
+    );
+    expect(result.rejections).toEqual([]);
+  });
+
   it("accepts a well formed answer", () => {
     const result = validate("UNITS 2\n[u:c1.xhtml#1]\nUno\n[u:c1.xhtml#2]\nDue\nEND", two, "stop", "it", "text");
 

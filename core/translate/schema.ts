@@ -129,7 +129,7 @@ function declaration(value: unknown): Declaration | null {
 /**
  * The answer, read into the shape the text parser produces.
  *
- * Deliberately the same `ParsedResponse`: the six levels of `validate` are
+ * Deliberately the same `ParsedResponse`: the levels of `validate` are
  * about what a translation must be, not about how it travelled, and a second
  * validator for the second contract would be two rules for one question.
  *
