@@ -56,9 +56,14 @@ async function until(window: Page, wanted: string): Promise<void> {
 test("a person walks the book through both gates", async () => {
   const dir = await mkdtemp(join(tmpdir(), "babelbook-gates-"));
   const epub = join(dir, "book.epub");
+  // Two names, twice each: extraction counts the book and never proposes a
+  // phrase that occurs once, so a book without repetition opens an empty gate.
   await writeFile(epub, await buildEpub({
     title: "Gated", language: "en",
-    documents: [{ path: "OEBPS/c1.xhtml", xhtml: "<p>One</p><p>Two</p><pre>npm install foo</pre>" }],
+    documents: [{
+      path: "OEBPS/c1.xhtml",
+      xhtml: "<p>Frodo met Sam.</p><p>Sam followed Frodo.</p><pre>npm install foo</pre>",
+    }],
   }));
 
   const { app, window } = await launch(dir, epub);

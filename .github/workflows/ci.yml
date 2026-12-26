@@ -55,6 +55,10 @@ jobs:
       # here, and every test below fails for a reason that is not the code's.
       - run: npm ci
 
+      # `phase-dot` opens a plain browser rather than Electron, and npm does not
+      # bring one: without this it fails before it has checked anything.
+      - run: npx playwright install --only-shell chromium
+
       # Electron opens a real window even when nobody is looking at it, and a
       # runner has no display to open it on.
       - run: sudo apt-get update && sudo apt-get install -y xvfb

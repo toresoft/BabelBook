@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { _electron as electron, expect, test, type ElectronApplication } from "@playwright/test";
+import { _electron as electron, expect, test, type ElectronApplication, type Locator } from "@playwright/test";
 import { mainWindow } from "./support.ts";
 
 /**
@@ -66,6 +66,21 @@ async function launch(
   return app;
 }
 
+/**
+ * Chooses a model on a provider's card, the way a person does: open the
+ * field, read what it offers, press one. The list must offer exactly
+ * `offered`, and once closed the field must wear the name that was chosen.
+ */
+async function chooseModel(row: Locator, offered: string[], wanted: string): Promise<void> {
+  const field = row.getByTestId("model-field");
+  await field.click();
+  const options = row.getByTestId("model-option");
+  await expect(options.locator(".picker__name")).toHaveText(offered);
+  await options.filter({ has: row.page().getByText(wanted, { exact: true }) }).click();
+  await expect(options).toHaveCount(0);
+  await expect(field).toHaveValue(wanted);
+}
+
 test("connect, close, and only then choose: the walk does both acts", async () => {
   const endpoint = await serving(["acme-mini"]);
   const userData = await mkdtemp(join(tmpdir(), "babelbook-providers-"));
@@ -121,10 +136,7 @@ test("connect, close, and only then choose: the walk does both acts", async () =
   // The second act, on the card: choose the model. The list arrived with the
   // save — while the key was still in hand, which is the only moment it could
   // be fetched — and the option carries the catalogue's own name for it.
-  const model = row.locator("select");
-  await expect(model.locator("option")).toHaveText(["Acme Mini"]);
-  await model.selectOption("acme-mini");
-  await expect(model).toHaveValue("acme-mini");
+  await chooseModel(row, ["Acme Mini"], "Acme Mini");
 
   // The reply that built this screen is the one the renderer actually got: if
   // the key rode along in it, it would be here. `hasKey` is all it says.
@@ -180,10 +192,7 @@ test("a local runtime is one more entry in the list, and needs no key", async ()
 
   // The second act is the same gesture as for any provider: choose the model
   // on the card, from the list the runtime itself declared.
-  const model = row.locator("select");
-  await expect(model.locator("option")).toHaveText(["gemma3:12b", "my-own-finetune"]);
-  await model.selectOption("my-own-finetune");
-  await expect(model).toHaveValue("my-own-finetune");
+  await chooseModel(row, ["gemma3:12b", "my-own-finetune"], "my-own-finetune");
   await app.close();
 
   fakeOllama.server.closeAllConnections?.();

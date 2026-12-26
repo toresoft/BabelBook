@@ -1,6 +1,6 @@
 # Stato del lavoro
 
-Aggiornato al 2026-08-31. Serve a riprendere da zero contesto: dove siamo, cosa
+Aggiornato al 2026-12-26. Serve a riprendere da zero contesto: dove siamo, cosa
 viene dopo, e cosa si è già scoperto che i piani non sapevano.
 
 ## Come si lavora qui
@@ -37,27 +37,30 @@ nei messaggi di commit, la traccia di cosa è stato corretto e perché.
 | 3. Shell Electron e database | **completo**, 11/11 | `app/main/`, `app/shared/`, `app/renderer/` |
 | 4. Esecuzione, provider, composizione | **completo**, 9/9 | `app/main/providers/`, `app/engine/`, `app/main/run/`, `app/main/compose.ts`, `core/workflow/` |
 | 5. Gate, glossari, report | **completo**, 8/8 | `app/main/terms/`, `app/main/exclusions/`, `app/main/glossaries/`, `app/main/report/`, `app/renderer/src/app/project/` |
-| 6. CI e pacchetti | task 1-3 e 6-8 fatti, 4 a metà, 5 non verificabile qui | `.github/`, `app/electron-builder.yml` |
+| 6. CI e pacchetti | pacchetti pubblicati dal workflow di release; **CI rossa**, vedi sotto | `.github/`, `app/electron-builder.yml` |
 | 7. Catalogo provider e modelli locali | **completo, 9/9** — tranne la prova dal vivo del Task 3 | `app/main/catalog/` |
 | 8. Interfaccia | **completo** | `app/renderer/src/app/` |
 | B1. Fondazione daisyUI | **completo**, 7/7 + ondata finale | `app/renderer/` |
 | B2. Il guscio e le azioni | **completo**, 7/7 + ondata finale | `app/renderer/` |
 | C. La schermata dei provider | **completo**, 7/7 + ondata finale | `app/renderer/src/app/settings/` |
-| Provider inclusi | scritto, non iniziato | `app/main/providers/` |
+| Provider inclusi | **in `master`**, i sette task hanno il loro commit (27 agosto) | `app/engine/backends/registry.ts`, `app/main/catalog/` |
 | 9. La corsa osservabile e il discovery | **completo**, 11/11 + revisione finale dell'intero ramo | `core/analyze/`, `core/translate/usage.ts`, `app/main/run/`, `app/main/providers/` |
 | Difetti trovati sul primo libro vero | **quattro, corretti** | `app/renderer/src/app/project/`, `app/main/providers/`, `app/main/run/`, `core/workflow/` |
 | Provider obbligatorio e auto-accettazione per progetto | **completo**, 10/10 | `app/main/db/migrations/015-*`, `app/main/projects/`, `app/renderer/src/app/project/side/`, `app/renderer/src/app/library/` |
-| Errori classificati e log | **completo**, 19/19, sul ramo `errori-classificati` | `core/errors.ts`, `core/translate/retry.ts`, `app/engine/backends/classify.ts`, `app/main/failure.ts`, `app/main/run/diagnostics.ts`, `app/renderer/src/app/core/failure.ts` |
+| Errori classificati e log | **completo**, 19/19, confluito in `master` | `core/errors.ts`, `core/translate/retry.ts`, `app/engine/backends/classify.ts`, `app/main/failure.ts`, `app/main/run/diagnostics.ts`, `app/renderer/src/app/core/failure.ts` |
+| Registro delle decisioni e riconciliazione | **in `master`** (6 settembre) | `core/translate/observed.ts`, `core/translate/reconcile.ts`, migrazione 017 |
+| Estrazione dei termini per conteggio | **in `master`** (6 settembre) | `core/analyze/frequency.ts`, `core/analyze/candidates.ts` |
+| Ragionamento sul progetto e selettore dei modelli | **in `master`** (9 settembre), **dopo la v0.8.0 e non ancora rilasciato** | `app/main/projects/reasoning.ts`, `app/renderer/src/app/core/model-picker.ts`, migrazioni 018 e 019 |
 
-Suite: **1093 test verdi** (365 core, 536 app, 192 componenti) piu' **17 prove
-end-to-end verdi** e una saltata — `packaged`, che gira solo contro un pacchetto
+Suite, misurata il 2026-12-26 con Node 26.13.1: **1256 test verdi** (443 core,
+606 app, 207 componenti) piu' **18 prove end-to-end verdi** e una saltata — `packaged`, che gira solo contro un pacchetto
 gia' costruito. Fra le altre: un libro intero dal file all'EPUB tradotto, una
 pausa con ripresa che non ritraduce nulla, una persona che attraversa a mano i
 due gate, la modifica di un termine che dichiara cosa disferebbe prima di
 disfarlo, e un provider che risponde 429 due volte senza che il libro ne
 soffra. Typecheck e build di produzione sono puliti.
 
-L'intera suite e2e gira in **trentaquattro secondi**. Prima ne impiegava due
+Il 2 settembre l'intera suite e2e girava in **trentaquattro secondi**. Prima ne impiegava due
 minuti e quaranta, e quel tempo era quasi tutto una prova che aspettava un
 dialogo che nessuno avrebbe chiuso: uscire con del lavoro in volo e' una
 domanda, e `create-project.spec.ts` premeva «traduci» e chiudeva subito. Ora
@@ -85,6 +88,18 @@ indietro rispetto al codice che imitano.
   `55e760e` — «un nome che lo distingue» — ne ha aggiunto uno apposta, con il
   suo unit test, e l'e2e non l'ha seguito.
 
+**Il 26 dicembre altre tre erano rosse, e di nuovo non era il prodotto**:
+
+- **`gates` ×1**: il libro di prova diceva «One» e «Two» una volta sola, e da
+  `774b4fc` l'estrazione conta il libro e scarta cio' che non ricorre almeno
+  due volte. Il gate si apriva vuoto. Ora il libro ripete due nomi.
+- **`providers` ×2**: cercavano il `<select>` che `c326d70` ha sostituito con
+  `bb-model-picker`. Ora aprono il campo e scelgono dalla lista.
+
+**`phase-dot` vuole un browser vero**, non Electron: su una macchina nuova
+serve `npx playwright install --only-shell chromium`, altrimenti fallisce
+prima di cominciare.
+
 La lezione generale: **un doppio senza test deriva in silenzio**, e la deriva
 si presenta come un difetto del prodotto in una prova lunga.
 
@@ -103,19 +118,20 @@ I test dei componenti girano col builder `@angular/build:unit-test`
 
 ## Il prossimo passo
 
-**Il piano «Provider inclusi»** — i pacchetti provider imbarcati, i 199
-provider serviti senza installare nulla, i 4 rifiutati prima della scelta.
-Scritto in
-`docs/superpowers/plans/2026-08-27-babelbook-provider-inclusi.md`, sette task,
-non iniziato.
+**Riportare verde la CI.** Su GitHub e' rossa dal 29 agosto: tredici esecuzioni
+di fila fino al 13 settembre, l'ultima a oggi. Nelle ultime tre cade solo il job
+e2e; tipi, test e build passano. Il 26 dicembre sono state corrette le tre prove
+rimaste indietro, e `.github/workflows/ci.yml` ora installa il browser che
+`phase-dot` apre. Resta da fare il push e guardare se l'esecuzione passa.
 
-La CI e' verde su GitHub (entrambi i job, prove end-to-end comprese) ma **non
-l'ho mai vista fallire**: finche' non si rompe un test di proposito e non la si
-guarda cadere, e' un badge.
+Finche' e' sempre rossa non segnala i guasti nuovi: e' cosi' che queste tre
+sono rimaste indietro senza che nessuno se ne accorgesse.
 
-Poi restano due cose, entrambe fuori dalla portata di questa macchina:
-`libxcrypt-compat` per costruire `.deb` e `.rpm` su Fedora, e un runner Windows
-per l'`.exe`.
+**Poi una release**: su `master` ci sono dodici commit successivi alla v0.8.0.
+
+I pacchetti li costruisce il workflow di release: la v0.8.0 e' uscita con
+`.AppImage`, `.deb`, `.rpm` ed `.exe`. Per farli in locale su Fedora serve
+ancora `libxcrypt-compat`.
 
 **La prova che nessuna suite poteva dare è stata fatta**: un libro vero (3347
 unità, DeepSeek) tradotto dall'interfaccia. Ha trovato quattro difetti che
@@ -276,7 +292,8 @@ Non sono nei piani originali. Sono nel codice e nei commit.
   propria derivata (`codeIndexKey`), non nella chiave condivisa: correggere la
   domanda non butta via le traduzioni. Con esso: un marcatore di pagina non è
   una voce, e le schede mostrano i byte veri spogliati del markup.
-- **Il ragionamento è una scelta del modello**: `ProviderModel.reasoningEnabled`
+- **Il ragionamento è una scelta del modello** (superata il 9 settembre: ora è
+  del progetto, `project.reasoning_level`, migrazioni 018 e 019): `ProviderModel.reasoningEnabled`
   (null = non scelto, si legge come spento), composto in `resolveRouteOptions`
   che normalizza le opzioni di ogni rotta, e il booleano risolto entra nella
   chiave di cache (migrazione 011, che ripulisce il vecchio default DeepSeek).
@@ -296,7 +313,7 @@ Non sono nei piani originali. Sono nel codice e nei commit.
 ## Cosa nessuna suite dimostra
 
 - **Nessun test costruisce un backend funzionante**: servirebbe la rete. Un
-  errore di cablaggio in `resolve.ts` o `sdk.ts` passerebbe tutti gli 818 test.
+  errore di cablaggio in `resolve.ts` o `sdk.ts` passerebbe tutti i test.
   Va provato a mano con un provider vero, ed è il rischio numero uno.
 - **Font offuscati**: mai passati dalla pipeline. `RSC-004` fa saltare a
   EPUBCheck il contenuto delle risorse cifrate, quindi il fallimento è
@@ -326,9 +343,9 @@ Su quattro EPUB in `~/Development/OWN/Translator/`:
 
 ## Rami
 
-Il lavoro è lineare su `master`. I rami `worktree-agent-*` sono già confluiti e
-si possono cancellare (`git branch -D`), oppure tenere come traccia di chi ha
-scritto cosa.
+Il lavoro è lineare su `master`. I nove rami locali rimasti (fra cui
+`errori-classificati` e `provider-obbligatorio`) sono tutti confluiti e si
+possono cancellare con `git branch -d`.
 
 Il ramo `corsa-osservabile` ha portato il piano 9 e confluito su `master`; il
 ramo è stato cancellato dopo la verifica della suite sul risultato del merge.
