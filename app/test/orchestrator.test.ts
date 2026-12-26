@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, vi } from "vitest";
 import { BabelError } from "../../core/errors.ts";
 import type { TranslationUnit } from "../../core/epub/index.ts";
-import type { LlmBackend, LogRecord } from "../../core/ports.ts";
+import type { LlmBackend, LlmCall, LlmResult, LogRecord } from "../../core/ports.ts";
 import { FakeBackend } from "../../core/test/fake/backend.ts";
 import { FakeStore, fakeStore } from "../../core/test/fake/store.ts";
 import { createProjectActor } from "../../core/workflow/project.machine.ts";
@@ -49,37 +49,37 @@ const config = (overrides: Partial<RunConfig> = {}): RunConfig => ({
 const repeating = (): TranslationUnit[] =>
   [unit(1, "They reached Rivendell."), unit(2, "They reached Rivendell.")];
 
-function scriptedBackend(): FakeBackend {
-  return new FakeBackend((call) => {
-    if (call.prompt.includes("VERDICTS")) {
-      return { text: "VERDICTS 0\nEND", tokensIn: 10, tokensOut: 5, reasoningTokens: 0, finishReason: "stop" };
-    }
-    if (call.prompt.includes("TERMS")) {
-      return { text: "TERMS 0\nEND", tokensIn: 10, tokensOut: 5, reasoningTokens: 0, finishReason: "stop" };
-    }
-    if (call.prompt.includes("#CODEINDEX")) {
-      // The verdicts have to match the batch the question asked about: an
-      // answer of the wrong length is rejected and retried, and a test that
-      // counts prompts would be counting retries.
-      const header = /#CODEINDEX v1 batch=(\S+) count=(\d+)/.exec(call.prompt)!;
-      const verdicts = Array.from({ length: Number(header[2]) }, (_, at) => `[${at + 1}] translate`);
-      return {
-        text: [`#CODEVERDICT v1 batch=${header[1]} count=${header[2]}`, ...verdicts, "@end"].join("\n"),
-        tokensIn: 10,
-        tokensOut: 5,
-        reasoningTokens: 0,
-        finishReason: "stop",
-      };
-    }
+function scriptedReply(call: LlmCall): LlmResult {
+  if (call.prompt.includes("VERDICTS")) {
+    return { text: "VERDICTS 0\nEND", tokensIn: 10, tokensOut: 5, reasoningTokens: 0, finishReason: "stop" };
+  }
+  if (call.prompt.includes("TERMS")) {
+    return { text: "TERMS 0\nEND", tokensIn: 10, tokensOut: 5, reasoningTokens: 0, finishReason: "stop" };
+  }
+  if (call.prompt.includes("#CODEINDEX")) {
+    // The verdicts have to match the batch the question asked about: an
+    // answer of the wrong length is rejected and retried, and a test that
+    // counts prompts would be counting retries.
+    const header = /#CODEINDEX v1 batch=(\S+) count=(\d+)/.exec(call.prompt)!;
+    const verdicts = Array.from({ length: Number(header[2]) }, (_, at) => `[${at + 1}] translate`);
     return {
-      text: "UNITS 1\n[u:c1.xhtml#1]\nFrase 1\nEND",
+      text: [`#CODEVERDICT v1 batch=${header[1]} count=${header[2]}`, ...verdicts, "@end"].join("\n"),
       tokensIn: 10,
       tokensOut: 5,
       reasoningTokens: 0,
       finishReason: "stop",
     };
-  });
+  }
+  return {
+    text: "UNITS 1\n[u:c1.xhtml#1]\nFrase 1\nEND",
+    tokensIn: 10,
+    tokensOut: 5,
+    reasoningTokens: 0,
+    finishReason: "stop",
+  };
 }
+
+const scriptedBackend = (): FakeBackend => new FakeBackend(scriptedReply);
 
 function collect(): { seen: EngineMessage[]; emit: (message: EngineMessage) => void } {
   const seen: EngineMessage[] = [];
@@ -196,6 +196,44 @@ describe("runProject", () => {
     ]);
     expect((await store.translations("k1")).get("c1.xhtml#1")?.text).toBe("Frase 1");
     expect(summary.units).toEqual({ total: 1, translated: 1, fellBack: 0, identical: 0 });
+  });
+
+  /**
+   * Production break: the form asks what there is to know about the book and
+   * promises the translation reads it. The core did, and nothing handed it
+   * over: a run started with whatever the reader had written left behind.
+   */
+  it("tells the terms questions and the translation what the reader wrote about the book", async () => {
+    const backend = new FakeBackend((call) => {
+      if (call.prompt.includes("VERDICTS")) {
+        const listed = call.prompt.split("\n").flatMap((line) => /^- (.+) \(\d+\)$/.exec(line)?.[1] ?? []);
+        const verdicts = listed.map((phrase) => `[${phrase}] ${phrase === "Rivendell" ? "keep" : "no"}`);
+        return {
+          text: [`VERDICTS ${listed.length}`, ...verdicts, "END"].join("\n"),
+          tokensIn: 1, tokensOut: 1, reasoningTokens: 0, finishReason: "stop",
+        };
+      }
+      return scriptedReply(call);
+    });
+
+    await runProject({
+      store: new FakeStore(repeating()),
+      backend,
+      config: config({
+        autoAcceptTerms: true, autoAcceptExclusions: true,
+        description: "A satire told by a tired notary.",
+      }),
+      emit: collect().emit,
+      signal: new AbortController().signal,
+    });
+
+    const asked = (what: string) => backend.calls.filter((call) => call.prompt.includes(what));
+    const told = (what: string) => asked(what).map((call) =>
+      call.prompt.includes("A satire told by a tired notary."));
+    expect(told("VERDICTS")).toEqual([true]);
+    expect(told("TERMS <count>")).toEqual([true]);
+    expect(told("UNITS 2").length).toBeGreaterThan(0);
+    expect(told("[u:c1.xhtml#").every(Boolean)).toBe(true);
   });
 
   /**

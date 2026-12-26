@@ -404,6 +404,27 @@ describe("the runtime's state history", () => {
       .toEqual(["ready", "running", "failed", "running"]);
   });
 
+  /**
+   * Read at every start, because the settings dialog lets the reader write it
+   * between two of them — and it does not rename the work: a line added about
+   * the narrator is no reason to pay for half a book a second time.
+   */
+  it("hands the engine what the reader wrote about the book, under the same key", async () => {
+    const { db, id, engine, runtime } = await running();
+    const configs = () => engine.sent
+      .filter((command) => (command as { type: string }).type === "start")
+      .map((command) => (command as { config: RunConfig }).config);
+    expect(configs()[0]).not.toHaveProperty("description");
+
+    await runtime.pause(id);
+    db.prepare("UPDATE project SET description = ' A satire told by a tired notary. ' WHERE id = ?").run(id);
+    await runtime.start(id);
+
+    expect(configs()[1]).toMatchObject({
+      description: "A satire told by a tired notary.", cacheKey: configs()[0]!.cacheKey,
+    });
+  });
+
   it("closes the active phase when a run is paused", async () => {
     const { db, id, engine, runtime } = await running();
 

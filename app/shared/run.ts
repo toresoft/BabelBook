@@ -47,6 +47,15 @@ export interface RunConfig {
   cacheKey: string;
   sourceLanguage: string;
   targetLanguage: string;
+  /**
+   * What the reader wrote about the book, when they wrote anything.
+   *
+   * Told to whoever chooses the terms and whoever translates, and kept out of
+   * the cache key on purpose: like an approved term it guides what is still to
+   * be done, and a line added about the narrator must not throw away — and
+   * charge again for — the half of the book already translated.
+   */
+  description?: string;
   autoAcceptTerms: boolean;
   autoAcceptExclusions: boolean;
   concurrency: number;

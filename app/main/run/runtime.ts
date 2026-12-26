@@ -40,6 +40,7 @@ export interface RunRuntimeDeps {
 
 interface ProjectRow {
   title: string;
+  description: string | null;
   workspace_path: string;
   source_language: string | null;
   target_language: string;
@@ -131,7 +132,7 @@ export function makeRunRuntime(deps: RunRuntimeDeps): RunRuntime {
 
   const project = (projectId: string): ProjectRow => {
     const row = db.prepare(`
-      SELECT title, workspace_path, source_language, target_language, source_sha256,
+      SELECT title, description, workspace_path, source_language, target_language, source_sha256,
              cache_key, auto_accept_terms, auto_accept_exclusions,
              (cache_contract IS ${CONTRACT} AND EXISTS (
                SELECT 1 FROM project_phase_result r
@@ -497,11 +498,14 @@ export function makeRunRuntime(deps: RunRuntimeDeps): RunRuntime {
       engine.on(onEngineMessage);
     }
 
+    // An emptied field is stored as an empty string: nobody said anything.
+    const description = row.description?.trim() ?? "";
     const config: RunConfig = {
       projectId,
       cacheKey: key,
       sourceLanguage: row.source_language ?? "en",
       targetLanguage: row.target_language,
+      ...(description === "" ? {} : { description }),
       autoAcceptTerms: row.auto_accept_terms === 1,
       autoAcceptExclusions: row.auto_accept_exclusions === 1,
       concurrency: settings.concurrency,

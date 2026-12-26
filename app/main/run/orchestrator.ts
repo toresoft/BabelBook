@@ -79,6 +79,7 @@ async function stoppedSummary(store: ProjectStore, config: RunConfig, spent: Usa
  */
 export async function runProject(deps: RunProjectDeps): Promise<RunSummary> {
   const { config, emit, signal, store } = deps;
+  const about = config.description === undefined ? {} : { description: config.description };
   signal.throwIfAborted();
 
   // The run's first phase has a name, and says it before the first model is
@@ -166,6 +167,7 @@ export async function runProject(deps: RunProjectDeps): Promise<RunSummary> {
         backend,
         sourceLanguage: config.sourceLanguage,
         targetLanguage: config.targetLanguage,
+        ...about,
         progress: { report: (p) => emit({ type: "progress", phase: p.phase, done: p.done, total: p.total }) },
         signal,
         log,
@@ -226,6 +228,7 @@ export async function runProject(deps: RunProjectDeps): Promise<RunSummary> {
     cacheKey: config.cacheKey,
     sourceLanguage: config.sourceLanguage,
     targetLanguage: config.targetLanguage,
+    ...about,
     concurrency: config.concurrency,
     contextWindowTokens: config.contextWindowTokens ?? null,
     signal,
@@ -267,6 +270,7 @@ export async function runProject(deps: RunProjectDeps): Promise<RunSummary> {
         cacheKey: config.cacheKey,
         sourceLanguage: config.sourceLanguage,
         targetLanguage: config.targetLanguage,
+        ...about,
         concurrency: config.concurrency,
         contextWindowTokens: config.contextWindowTokens ?? null,
         signal,

@@ -319,7 +319,9 @@ fine il progetto è `ready`.
    cinque livelli — struttura, estrazione, decodifica, insieme esatto degli id,
    segnaposto — e ritentativo mirato che rimanda solo le unità rifiutate con la
    diagnosi. Ogni unità confermata viene scritta subito: è questo che rende la
-   pausa gratuita.
+   pausa gratuita. Il gruppo porta con sé la descrizione del libro, che non
+   entra nella chiave di cache: come un termine approvato, guida ciò che resta
+   da fare.
 9. **Creazione EPUB** — costruzione dello scheletro, riempimento, riscrittura
    del solo `dc:language` e di `dcterms:modified`, rimozione degli overlay se
    il libro ne ha, scrittura dello zip. Poi il
