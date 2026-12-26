@@ -381,6 +381,13 @@ Ci porta anche un'unità `uncomposable`, che resta com'è nell'originale: non è
 un evento ma un fatto del libro, quindi si conta dalle unità. Il gate (I15)
 verifica solo che sia rimasta identica.
 
+Lo stesso vale per i paragrafi rimasti nella lingua di partenza: l'evento
+racconta il run, il conto si fa sulle traduzioni in tabella (`run/left.ts`), e
+lo leggono lo stato del libro, il Report e la colonna laterale. Da lì un libro
+finito li richiede di nuovo, loro soltanto e sotto la chiave che ha già; quando
+non ne resta nessuno il libro è `done`. Se nel frattempo è cambiata la lingua di
+destinazione non si offre: tornerebbero in un'altra lingua.
+
 Una superficie che l'autore ha marcato `translate="no"` **non** è una
 degradazione: si dichiara e basta.
 

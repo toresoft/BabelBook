@@ -5,8 +5,8 @@ import { TranslocoDirective } from "@jsverse/transloco";
 import type { Report, ReportLine } from "../../../../../shared/dto.js";
 import { IpcService } from "../../core/ipc.service";
 
-/** The reasons a unit is left exactly as the author wrote it. */
-const UNTOUCHED = new Set(["unreliable-range", "unsupported-content"]);
+/** The lines that are about paragraphs left exactly as the author wrote them. */
+const UNTOUCHED = new Set(["unit-fell-back", "unreliable-range", "unsupported-content"]);
 
 /**
  * What happened to a book.

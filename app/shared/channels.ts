@@ -100,6 +100,8 @@ export interface Invocations {
     res: { units: UnitRow[]; total: number };
   };
   "run.start": { req: { projectId: string }; res: void };
+  /** The paragraphs a finished book still has in the original, asked for again. */
+  "run.retry": { req: { projectId: string }; res: void };
   "run.pause": { req: { projectId: string }; res: void };
   "run.approve": { req: { projectId: string; gate: "terms" | "code" }; res: void };
   /** The last run's log: the states the project lived through, beside the events its engine reported. */
@@ -228,7 +230,7 @@ export const INVOCATIONS = [
   "env.hasKey",
   "projects.list", "projects.counts", "project.chooseEpub", "project.create", "project.update", "project.delete",
   "project.export", "project.get", "project.download", "units.list",
-  "run.start", "run.pause", "run.approve", "run.events", "run.diagnostics",
+  "run.start", "run.retry", "run.pause", "run.approve", "run.events", "run.diagnostics",
   "terms.list", "terms.decide", "terms.add", "terms.promote",
   "terms.previewInvalidation",
   "exclusions.list", "exclusions.force", "exclusions.clear",

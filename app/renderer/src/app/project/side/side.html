@@ -96,6 +96,10 @@
                 <button type="button" class="btn btn-xs" data-testid="alert-settings"
                         (click)="editOpen.set(true)">{{ t('project.edit') }}</button>
               }
+              @if (card.kind === "leftover") {
+                <button type="button" class="btn btn-xs" data-testid="alert-retry"
+                        (click)="retry.emit()">{{ t('alerts.retry') }}</button>
+              }
             </div>
           </aside>
         }

@@ -153,6 +153,11 @@ export interface ProjectDetail extends ProjectSummary {
    */
   reasoningLevel: ReasoningLevel;
   actions: string[];
+  /**
+   * Paragraphs a finished book still has in the original and can be asked for
+   * again. Zero while a run has them ahead of it: resuming does those.
+   */
+  leftover: number;
   tokens: { in: number; out: number; reasoning: number };
   /**
    * What the runs have cost, when every one of them could be priced. Null

@@ -116,7 +116,11 @@
     "layout": "Fixed layout",
     "overlays": "The audio will not follow the translation",
     "noDescription": "No description",
-    "sameLanguage": "Source and target are the same"
+    "sameLanguage": "Source and target are the same",
+    "leftover": "Not everything was translated",
+    "leftoverBody": "Paragraphs left as they were: {{count}}. The report says which.",
+    "leftoverHint": "Trying again is charged for these only: the rest of the book does not change.",
+    "retry": "Try them again"
   },
   "phaseCounts": {
     "analyze": "{{done}} of {{total}}",
@@ -548,7 +552,7 @@
     }
   },
   "codes": {
-    "unit-fell-back": "A unit stayed in the source language after the attempts it was given.",
+    "unit-fell-back": "A paragraph stayed in the source language.",
     "chunk-exhausted": "A chunk ran out of attempts.",
     "unsupported-encoding": "A document is not UTF-8 and was skipped.",
     "unreliable-range": "A block cannot be recomposed and was left alone.",
@@ -584,6 +588,7 @@
     "COMPOSE_NO_CACHE_KEY": "This project has no work key yet.",
     "GATE_REFUSED": "The final check refused the book.",
     "ALREADY_RUNNING": "This book is already being translated: to change its terms, pause it first.",
+    "NOTHING_LEFT": "There is nothing left to try again in this book.",
     "ENGINE_BUSY": "Another book is occupying the engine.",
     "GATE_OPEN": "There is a decision waiting to be taken first.",
     "NO_LANGUAGE": "The target language is missing.",

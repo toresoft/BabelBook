@@ -119,12 +119,26 @@ describe("ReportView", () => {
     expect(text).toContain(catalogue.report["moreUntouched"].replace("{{count}}", "6"));
   });
 
+  it("shows the paragraphs the model left in the original", async () => {
+    const text = await render({
+      ...base,
+      status: "incomplete",
+      degradations: [{
+        code: "unit-fell-back", severity: "degradation", count: 1,
+        samples: [{ unitId: "c1.xhtml#9", text: "They walked along the river." }],
+      }],
+    });
+
+    expect(text).toContain("They walked along the river.");
+    expect(text).toContain("c1.xhtml#9");
+  });
+
   it("does not take the payload of another event for a paragraph", async () => {
     const { fixture } = mount(bridge({
       ...base,
       status: "incomplete",
       degradations: [{
-        code: "unit-fell-back", severity: "degradation", count: 7,
+        code: "abstained", severity: "degradation", count: 7,
         samples: [{ unitId: "c1.xhtml#4", reason: "marker-lost", attempts: 3 }, "raw"],
       }],
     }));

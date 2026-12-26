@@ -22,6 +22,7 @@ import {
 import { reasoningOf } from "../projects/reasoning.ts";
 import { recutUnits } from "../projects/recut.ts";
 import { applyInvalidation } from "../terms/invalidate.ts";
+import { unitsToRetry } from "./left.ts";
 import type { Workspace } from "../workspace.ts";
 import type { ProjectEvent } from "../../../core/workflow/project.machine.ts";
 
@@ -657,6 +658,23 @@ export function makeRunRuntime(deps: RunRuntimeDeps): RunRuntime {
     },
 
     /**
+     * The paragraphs a finished book was left without, asked for once more.
+     *
+     * Only where the machine accepts a revision. `revise` has an answer for a
+     * stopped book too — drop the rows and leave it stopped — and that is not
+     * what pressing this means.
+     */
+    async retry(projectId): Promise<void> {
+      const { state, allows } = machineHost(projectId);
+      if (activeId === projectId) throw new RunRefusedError("ALREADY_RUNNING");
+      if (!allows.includes("REVISE")) throw new RunRefusedError(`RUN_STATE_${state.toUpperCase()}`);
+
+      const left = unitsToRetry(db, projectId);
+      if (left.length === 0) throw new RunRefusedError("NOTHING_LEFT");
+      await this.revise(projectId, left, () => undefined);
+    },
+
+    /**
      * The composition again, over the translations already held.
      *
      * No model is asked anything: the phase reads the store and writes an
@@ -728,6 +746,8 @@ export interface RunRuntime {
   recompose(projectId: string): Promise<void>;
   /** Applies `decide`, drops the named translations, and has them done again. */
   revise<T>(projectId: string, unitIds: string[], decide: () => T): Promise<T>;
+  /** Asks again for the paragraphs a finished book still has in the original. */
+  retry(projectId: string): Promise<void>;
   pause(projectId: string): Promise<void>;
   approve(projectId: string, gate: "terms" | "code"): Promise<void>;
   /** Pauses what runs, kills the engine, and answers when both are done. */

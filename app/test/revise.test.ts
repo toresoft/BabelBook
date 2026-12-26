@@ -4,10 +4,13 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readEpub } from "../../core/epub/index.ts";
+import type { LlmBackend } from "../../core/ports.ts";
 import { buildEpub } from "../../core/test/corpus/build.ts";
 import { loadMigrations, migrate, openDatabase } from "../main/db/open.ts";
 import { SqliteProjectStore } from "../main/db/store.ts";
 import { createProject } from "../main/projects/create.ts";
+import { projectDetail } from "../main/projects/detail.ts";
+import { buildReport } from "../main/report/build.ts";
 import { makeMachineHost } from "../main/run/machine-host.ts";
 import { makeRunRuntime } from "../main/run/runtime.ts";
 import { buildHandlers, type IpcDeps } from "../main/ipc.ts";
@@ -27,7 +30,7 @@ const restore: Array<() => void> = [];
 afterEach(() => { while (restore.length > 0) restore.pop()?.(); });
 
 /** A book translated, composed and closed under a key nobody would compute today. */
-async function finished() {
+async function finished(backend: LlmBackend = obedient()) {
   const dir = await mkdtemp(join(tmpdir(), "babelbook-revise-"));
   const db = openDatabase(":memory:");
   migrate(db, loadMigrations("app/main/db/migrations"));
@@ -69,7 +72,7 @@ async function finished() {
     });
   }
 
-  const engine = engineInProcess(db, obedient());
+  const engine = engineInProcess(db, backend);
   restore.push(engine.restore);
   const runtime = makeRunRuntime({
     db,
@@ -242,5 +245,96 @@ describe("a term changed in a finished book", () => {
     await runtime.start(id);
     expect(engine.started.at(-1)!.config.cacheKey).not.toBe(KEY);
     expect(engine.started.at(-1)!.config.onlyMissing).toBeUndefined();
+  });
+});
+
+/**
+ * Production break: a book that missed one paragraph in ten thousand ended
+ * «Incompleto» and stayed so. Nothing on the screen asked for that paragraph
+ * again, and the event that recorded it counted against the book for ever.
+ */
+describe("the paragraphs a finished book was left without", () => {
+  /** The second paragraph fell back, and the book was composed around it. */
+  async function incomplete(backend?: LlmBackend) {
+    const book = await finished(backend);
+    const { db, id, runtime, units } = book;
+    const left = units[1]!;
+    db.prepare(`
+      UPDATE translation SET text = ?, outcome = 'fell-back'
+       WHERE unit_id = (SELECT id FROM unit WHERE project_id = ? AND unit_id = ?)
+    `).run(left.source, id, left.id);
+    db.prepare("INSERT INTO run (id, project_id, phase, started_at) VALUES ('r-first', ?, 'translate', '2026-08-24')")
+      .run(id);
+    db.exec(`INSERT INTO run_event (id, run_id, at, code, severity, payload_json)
+             VALUES ('e-first', 'r-first', '2026-08-24', 'unit-fell-back', 'degradation', '{}')`);
+    await runtime.recompose(id);
+    expect(stateOf(db, id)).toBe("incomplete");
+    return { ...book, left };
+  }
+
+  const latestReport = (db: DatabaseSync, id: string) => {
+    const run = db.prepare("SELECT id FROM run WHERE project_id = ? ORDER BY started_at DESC LIMIT 1")
+      .get(id) as { id: string };
+    return buildReport(db, id, run.id);
+  };
+
+  it("are asked for again, and nothing else is, and then the book is done", async () => {
+    const { db, id, runtime, engine, left } = await incomplete();
+    expect(projectDetail(db, id)!.leftover).toBe(1);
+
+    await runtime.retry(id);
+    await vi.waitFor(() => expect(stateOf(db, id)).toBe("done"));
+
+    expect(engine.asked).toEqual([left.id]);
+    const text = await chapter(db, id);
+    expect(text).toContain("[FAKE] The hills were quiet.");
+    expect(text).toContain("PRIMA They reached the creek.");
+    expect(projectDetail(db, id)!.leftover).toBe(0);
+    expect(latestReport(db, id)).toMatchObject({ status: "complete", degradations: [] });
+  });
+
+  it("leave the book incomplete, and the way open, when the model fails them again", async () => {
+    const mute: LlmBackend = {
+      call: async () => ({
+        text: "UNITS 0\n\nEND", tokensIn: 1, tokensOut: 1, reasoningTokens: 0, finishReason: "stop",
+      }),
+    };
+    const { db, id, runtime, engine, left } = await incomplete(mute);
+
+    await runtime.retry(id);
+    await vi.waitFor(() => expect(runtime.active).toBeNull());
+
+    expect(new Set(engine.asked)).toEqual(new Set([left.id]));
+    expect(stateOf(db, id)).toBe("incomplete");
+    expect(projectDetail(db, id)!.leftover).toBe(1);
+    expect(await chapter(db, id)).toContain("The hills were quiet.");
+  });
+
+  it("are refused by name when there are none", async () => {
+    const { db, id, runtime, engine } = await finished();
+
+    await expect(runtime.retry(id)).rejects.toMatchObject({ code: "NOTHING_LEFT" });
+
+    expect(stateOf(db, id)).toBe("done");
+    expect(engine.started).toEqual([]);
+  });
+
+  /** `revise` drops the rows of a stopped book and leaves it stopped: not what was asked here. */
+  it("are not touched in a book that is merely stopped", async () => {
+    const { db, id, runtime, engine, units } = await incomplete();
+    engine.hold(true);
+    await runtime.retry(id);
+    await expect(runtime.retry(id)).rejects.toMatchObject({ code: "ALREADY_RUNNING" });
+    await runtime.pause(id);
+    db.prepare(`
+      UPDATE translation SET outcome = 'fell-back'
+       WHERE unit_id = (SELECT id FROM unit WHERE project_id = ? AND unit_id = ?)
+    `).run(id, units[0]!.id);
+    const before = held(db, id);
+
+    await expect(runtime.retry(id)).rejects.toMatchObject({ code: "RUN_STATE_PAUSED" });
+
+    expect(held(db, id)).toBe(before);
+    expect(stateOf(db, id)).toBe("paused");
   });
 });

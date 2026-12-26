@@ -116,7 +116,11 @@
     "layout": "Impaginazione fissa",
     "overlays": "L'audio non seguirà la traduzione",
     "noDescription": "Manca la descrizione",
-    "sameLanguage": "Partenza e destinazione coincidono"
+    "sameLanguage": "Partenza e destinazione coincidono",
+    "leftover": "Non tutto è stato tradotto",
+    "leftoverBody": "Paragrafi rimasti in originale: {{count}}. Il report dice quali.",
+    "leftoverHint": "Riprovando si paga solo per questi: il resto del libro non cambia.",
+    "retry": "Riprova a tradurli"
   },
   "phaseCounts": {
     "analyze": "{{done}} di {{total}}",
@@ -548,7 +552,7 @@
     }
   },
   "codes": {
-    "unit-fell-back": "Un'unità è rimasta nella lingua di partenza dopo i tentativi previsti.",
+    "unit-fell-back": "Un paragrafo è rimasto nella lingua di partenza.",
     "chunk-exhausted": "Un gruppo ha esaurito i tentativi.",
     "unsupported-encoding": "Un documento non è in UTF-8 ed è stato saltato.",
     "unreliable-range": "Un blocco non è ricomponibile e non è stato toccato.",
@@ -584,6 +588,7 @@
     "COMPOSE_NO_CACHE_KEY": "Questo progetto non ha ancora una chiave di lavoro.",
     "GATE_REFUSED": "Il controllo finale ha rifiutato il libro.",
     "ALREADY_RUNNING": "Questo libro è già in traduzione: per cambiarne i termini, mettilo prima in pausa.",
+    "NOTHING_LEFT": "In questo libro non è rimasto niente da ritentare.",
     "ENGINE_BUSY": "Un altro libro sta occupando il motore.",
     "GATE_OPEN": "C'è una decisione in sospeso da prendere prima.",
     "NO_LANGUAGE": "Manca la lingua di destinazione.",

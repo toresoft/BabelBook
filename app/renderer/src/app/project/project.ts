@@ -213,6 +213,17 @@ export class Project implements OnDestroy {
     await this.reload();
   }
 
+  /** The paragraphs a finished book was left without, and nothing else of it. */
+  async retry(): Promise<void> {
+    this.startFailure.set(null);
+    try {
+      await this.#ipc.invoke("run.retry", { projectId: this.id() });
+    } catch (error) {
+      this.refused(error);
+    }
+    await this.reload();
+  }
+
   /** Said by the gates too: approving one is another way of starting a run. */
   refused(error: unknown): void {
     this.startFailure.set(error === null ? null : tell(this.#transloco, error));

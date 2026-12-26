@@ -91,12 +91,12 @@ function putTranslation(db: DatabaseSync, unitId: string, text: string): void {
 describe("buildReport", () => {
   it("groups events by code and counts them", () => {
     const report = buildReport(
-      seeded({ events: [["unit-fell-back", "degradation"], ["unit-fell-back", "degradation"]] }),
+      seeded({ events: [["document-skipped", "degradation"], ["document-skipped", "degradation"]] }),
       "p1", "r1",
     );
 
     expect(report.degradations).toEqual([
-      expect.objectContaining({ code: "unit-fell-back", count: 2, severity: "degradation" }),
+      expect.objectContaining({ code: "document-skipped", count: 2, severity: "degradation" }),
     ]);
   });
 
@@ -111,7 +111,7 @@ describe("buildReport", () => {
   });
 
   it("is incomplete when there is any degradation, complete when there is none", () => {
-    expect(buildReport(seeded({ events: [["unit-fell-back", "degradation"]] }), "p1", "r1").status)
+    expect(buildReport(seeded({ events: [["document-skipped", "degradation"]] }), "p1", "r1").status)
       .toBe("incomplete");
     expect(buildReport(seeded(), "p1", "r1").status).toBe("complete");
   });
@@ -273,7 +273,7 @@ describe("buildReport", () => {
   });
 
   it("carries codes, never sentences", () => {
-    const report = buildReport(seeded({ events: [["unit-fell-back", "degradation"]] }), "p1", "r1");
+    const report = buildReport(seeded({ fellBack: 1 }), "p1", "r1");
 
     // The phrases are composed by the interface from its catalogue. It is also
     // what makes a report comparable: two different books produce the same codes.

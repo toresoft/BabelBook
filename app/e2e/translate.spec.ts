@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { buildEpub } from "../../core/test/corpus/build.ts";
 import { readEpub } from "../../core/epub/index.ts";
+import { openDatabase } from "../main/db/open.ts";
 import { mainWindow, seedProvider } from "./support.ts";
 
 /**
@@ -181,4 +182,57 @@ test("paused, restarted and resumed without retranslating what was done", async 
   const { epubPath } = await projectOutput(dir);
   const out = await readEpub(await readFile(epubPath));
   expect(out.get("OEBPS/c1.xhtml")!.toString("utf8")).toContain("[FAKE]");
+});
+
+/**
+ * The one paragraph a provider would not do, asked for again from the screen.
+ *
+ * The fake never fails a unit, so the failure is written where a run would
+ * have written it, between one opening of the application and the next.
+ */
+test("a paragraph left in the original is asked for again, and nothing else is", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "babelbook-retry-"));
+  const epub = join(dir, "book.epub");
+  await writeFile(epub, await buildEpub({
+    title: "Almost There", language: "en",
+    documents: [{
+      path: "OEBPS/c1.xhtml",
+      xhtml: "<p>They reached the creek.</p><p>The hills were quiet.</p><p>Nobody spoke.</p>",
+    }],
+  }));
+
+  const first = await launch(dir, { BABELBOOK_EPUB_FOR_TEST: epub });
+  await createProject(first.window);
+  await first.window.getByTestId("library").locator("li.tile").first().getByTestId("start").click();
+  await until(first.window, (project) => project.state === "done", "the run reaches done");
+  await first.app.close();
+
+  const db = openDatabase(join(dir, "babelbook.db"));
+  const left = db.prepare(
+    "SELECT id, unit_id AS unitId, source_text AS source FROM unit WHERE source_text LIKE '%hills%'",
+  ).get() as { id: string; unitId: string; source: string };
+  db.prepare("UPDATE translation SET text = ?, outcome = 'fell-back' WHERE unit_id = ?")
+    .run(left.source, left.id);
+  db.close();
+
+  const callLog = join(dir, "fake-calls.log");
+  const { app, window } = await launch(dir, { BABELBOOK_FAKE_LOG: callLog });
+  await window.locator("a[data-testid^='open-']").first().click();
+  await window.getByTestId("tab-report").click();
+  await expect(window.getByTestId("untouched")).toContainText("The hills were quiet.");
+  await expect(window.getByTestId("alert-leftover")).toContainText(": 1.");
+  await window.screenshot({ path: test.info().outputPath("leftover.png") });
+
+  await window.getByTestId("alert-retry").click();
+  await expect(window.getByTestId("alert-leftover")).toBeHidden();
+  await until(window, (project) => project.state === "done", "the book is done again");
+  await expect(window.getByTestId("untouched")).toBeHidden();
+  await app.close();
+
+  const asked = (await readFile(callLog, "utf8")).trim().split("\n")
+    .flatMap((line) => (JSON.parse(line) as { ids: string[] }).ids);
+  expect(asked).toEqual([left.unitId]);
+  const { epubPath } = await projectOutput(dir);
+  expect((await readEpub(await readFile(epubPath))).get("OEBPS/c1.xhtml")!.toString("utf8"))
+    .toContain("[FAKE] The hills were quiet.");
 });

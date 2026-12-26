@@ -7,6 +7,7 @@ import {
   type ProjectEvent,
   type ProjectState,
 } from "../../../core/workflow/project.machine.ts";
+import { unitsLeft } from "./left.ts";
 import { enterState, leaveState } from "./states.ts";
 
 interface ProjectRow {
@@ -53,20 +54,22 @@ function stateValue(actor: ProjectActor): ProjectState {
  * What the runs declared, and the paragraphs that stay in the original.
  *
  * The second are counted from the units and not from an event: they are a fact
- * about the book as it stands, and the day a version learns to handle them the
- * book must be able to end `done`.
+ * about the book as it stands, and the day they are translated — by a version
+ * that learnt to handle them, or by asking again — the book must be able to
+ * end `done`. So the event that records a fallback is left out of the first.
  */
 function degradationCount(db: DatabaseSync, projectId: string): number {
   const row = db.prepare(`
     SELECT (SELECT count(*)
               FROM run_event e
               JOIN run r ON r.id = e.run_id
-             WHERE r.project_id = ? AND e.severity = 'degradation')
+             WHERE r.project_id = ? AND e.severity = 'degradation'
+               AND e.code <> 'unit-fell-back')
          + (SELECT count(*)
               FROM unit
              WHERE project_id = ? AND coalesce(forced_state, state) = 'uncomposable') AS total
   `).get(projectId, projectId) as { total: number };
-  return row.total;
+  return row.total + unitsLeft(db, projectId).length;
 }
 
 function persist(

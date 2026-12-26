@@ -43,6 +43,7 @@ const detail: ProjectDetail = {
     { phase: "compose", state: "waiting", startedAt: null, endedAt: null, done: null, total: null, info: null },
   ],
   finishedAt: null,
+  leftover: 0,
 };
 
 /** A phase as a run leaves it: the counts blank, the info whatever the test says. */
@@ -461,6 +462,32 @@ describe("Side", () => {
 
     const card = fixture.nativeElement.querySelector("[data-testid=alert-language]");
     expect(card.querySelector("[data-testid=alert-settings]")).toBeNull();
+  });
+
+  it("counts what was left in the original, and offers to ask for it again", async () => {
+    const { fixture } = mount({ ...detail, state: "incomplete", actions: ["COMPOSE", "REVISE"], leftover: 3 });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    let asked = 0;
+    fixture.componentInstance.retry.subscribe(() => { asked++; });
+
+    const card = fixture.nativeElement.querySelector("[data-testid=alert-leftover]");
+    expect(card.textContent).toContain(it_IT.alerts.leftoverBody.replace("{{count}}", "3"));
+    expect(card.textContent).toContain(it_IT.alerts.leftoverHint);
+    expect(card.className).toContain("warning");
+    card.querySelector("[data-testid=alert-retry]").click();
+    expect(asked).toBe(1);
+  });
+
+  it("offers it on no other card, and on none when nothing was left", async () => {
+    const { fixture } = mount({ ...detail, state: "incomplete", actions: ["COMPOSE", "REVISE"], leftover: 0,
+      layout: "mixed" });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector("[data-testid=alert-layout]")).not.toBeNull();
+    expect(fixture.nativeElement.querySelector("[data-testid=alert-leftover]")).toBeNull();
+    expect(fixture.nativeElement.querySelector("[data-testid=alert-retry]")).toBeNull();
   });
 
   it("says nothing when there is nothing to say", async () => {

@@ -62,6 +62,8 @@ export interface IpcDeps {
   composeAgain(projectId: string): Promise<void>;
   /** Applies a decision, drops the translations it undoes, and has them redone. */
   revise<T>(projectId: string, unitIds: string[], decide: () => T): Promise<T>;
+  /** Asks again for the paragraphs a finished book still has in the original. */
+  retry(projectId: string): Promise<void>;
   pauseRun(projectId: string): Promise<void>;
   approveGate(projectId: string, gate: "terms" | "code"): Promise<void>;
   /** One minimal call to the provider, reported as an outcome and never as a sentence. */
@@ -352,6 +354,11 @@ export function buildHandlers(deps: IpcDeps): Handlers {
       deps.broadcast("project.changed", { id: projectId });
     },
 
+    "run.retry": async ({ projectId }) => {
+      await deps.retry(projectId);
+      deps.broadcast("project.changed", { id: projectId });
+    },
+
     "run.pause": async ({ projectId }) => {
       await deps.pauseRun(projectId);
       deps.broadcast("project.changed", { id: projectId });
@@ -468,10 +475,19 @@ export function buildHandlers(deps: IpcDeps): Handlers {
 
     "exclusions.list": async ({ projectId }) => listExclusions(deps.db, projectId),
 
-    "exclusions.force": async ({ projectId, changes }) => forceState(deps.db, projectId, changes),
+    // What a book still lacks is counted from these verdicts, and the count is
+    // on a screen that did not make them.
+    "exclusions.force": async ({ projectId, changes }) => {
+      const counts = forceState(deps.db, projectId, changes);
+      deps.broadcast("project.changed", { id: projectId });
+      return counts;
+    },
 
-    "exclusions.clear": async ({ projectId, unitIds }) =>
-      clearForced(deps.db, projectId, unitIds),
+    "exclusions.clear": async ({ projectId, unitIds }) => {
+      const cleared = clearForced(deps.db, projectId, unitIds);
+      deps.broadcast("project.changed", { id: projectId });
+      return cleared;
+    },
 
     "glossaries.list": async () => listGlossaries(deps.db),
 

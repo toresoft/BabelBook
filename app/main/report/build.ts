@@ -5,6 +5,7 @@ import { measureAdherence } from "../../../core/translate/terms.ts";
 import { consistencyOf, type ConsistencyPair } from "../../../core/translate/reconcile.ts";
 import type { Adherence, ObservedLine, ObservedSummary, Report, ReportLine } from "../../shared/dto.ts";
 import type { ComposeResult } from "../compose.ts";
+import { unitsLeft } from "../run/left.ts";
 import { displayText } from "../units/display.ts";
 
 export type { Report, ReportLine } from "../../shared/dto.ts";
@@ -27,6 +28,8 @@ function lines(db: DatabaseSync, runId: string, degradations: boolean): ReportLi
            json_group_array(payload_json) AS payloads
       FROM run_event
      WHERE run_id = ? AND (severity = 'degradation') = ?
+       -- Counted from the book instead: see leftBehind.
+       AND code <> 'unit-fell-back'
      GROUP BY code, severity
      ORDER BY count DESC, code
   `).all(runId, degradations ? 1 : 0) as unknown as EventRow[];
@@ -76,6 +79,24 @@ function untouched(db: DatabaseSync, projectId: string): ReportLine[] {
   return [...byReason].map(([code, units]) => ({
     code, severity: "degradation", count: units.length, samples: units.slice(0, SAMPLES),
   }));
+}
+
+/**
+ * The paragraphs the model did not translate, as the book stands today.
+ *
+ * Under the code the run writes when it gives one up, because it is the same
+ * thing to whoever reads it. The event itself is not read: it goes on saying
+ * so after the paragraph has been translated.
+ */
+function leftBehind(db: DatabaseSync, projectId: string): ReportLine[] {
+  const units = unitsLeft(db, projectId);
+  if (units.length === 0) return [];
+  return [{
+    code: "unit-fell-back", severity: "degradation", count: units.length,
+    samples: units.slice(0, SAMPLES).map((unit) => ({
+      unitId: unit.unitId, text: displayText(unit.raw, unit.source),
+    })),
+  }];
 }
 
 function composeResult(db: DatabaseSync, projectId: string): ComposeResult | null {
@@ -244,7 +265,9 @@ export function buildReport(db: DatabaseSync, projectId: string, runId: string):
   const run = db.prepare("SELECT tokens_in, tokens_out, cost FROM run WHERE id = ?").get(runId) as
     { tokens_in: number; tokens_out: number; cost: number | null } | undefined;
 
-  const degradations = [...lines(db, runId, true), ...untouched(db, projectId)];
+  const degradations = [
+    ...lines(db, runId, true), ...leftBehind(db, projectId), ...untouched(db, projectId),
+  ];
   const compose = composeResult(db, projectId);
   const prePaginated = db.prepare(
     "SELECT count(*) AS n FROM unit WHERE project_id = ? AND state = 'uncomposable'",

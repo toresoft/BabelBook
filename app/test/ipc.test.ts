@@ -979,6 +979,51 @@ describe("project.download", () => {
   });
 });
 
+/** The verdict and the book's own state both move: every screen that shows them is told. */
+describe("the acts on what a book left behind", () => {
+  async function withBook() {
+    const retried: string[] = [];
+    const heard: unknown[] = [];
+    const { db, deps: d } = await deps({
+      retry: async (projectId) => { retried.push(projectId); },
+      broadcast: (channel, payload) => { heard.push([channel, payload]); },
+    });
+    db.exec(`
+      INSERT INTO project (id, filename, title, workspace_path, source_sha256, created_at,
+                           target_language, state)
+      VALUES ('p1','a.epub','A','/w','h','2026-08-24','it','done');
+      INSERT INTO project_document (id, project_id, zip_path, spine_order)
+      VALUES ('d1','p1','c1.xhtml',1);
+      INSERT INTO unit (id, project_id, document_id, ordinal, unit_id, range_start, range_end,
+                        state, source_text, raw_text)
+      VALUES ('u1','p1','d1',1,'c1.xhtml#1',0,1,'code','A line','A line');
+    `);
+    return { handlers: buildHandlers(d), retried, heard };
+  }
+
+  it("asks for the missing paragraphs of the book it is told", async () => {
+    const { handlers, retried, heard } = await withBook();
+
+    await handlers["run.retry"]({ projectId: "p1" });
+
+    expect(retried).toEqual(["p1"]);
+    expect(heard).toEqual([["project.changed", { id: "p1" }]]);
+  });
+
+  /** A block called text after the end is a paragraph the book is missing. */
+  it("tells the book's screen when an exclusion is decided or undone", async () => {
+    const { handlers, heard } = await withBook();
+
+    await handlers["exclusions.force"]({
+      projectId: "p1", changes: [{ unitId: "c1.xhtml#1", state: "translate" }],
+    });
+    expect(heard).toEqual([["project.changed", { id: "p1" }]]);
+
+    await handlers["exclusions.clear"]({ projectId: "p1", unitIds: ["c1.xhtml#1"] });
+    expect(heard).toHaveLength(2);
+  });
+});
+
 /**
  * One call for one decision, translations included.
  *

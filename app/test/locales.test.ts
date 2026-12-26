@@ -114,7 +114,7 @@ const CODES = [
   "PROVIDER_REFUSED_SHAPE", "PROVIDER_REFUSED_REQUEST",
   "COMPOSE_NO_PACKAGE", "COMPOSE_NO_CACHE_KEY", "GATE_REFUSED",
   "ENGINE_BUSY", "GATE_OPEN", "NO_LANGUAGE", "SOURCE_CHANGED",
-  "KEY_UNREADABLE",
+  "KEY_UNREADABLE", "NOTHING_LEFT", "ALREADY_RUNNING",
 ];
 
 /** Everything that writes a unit's `reason`: the screens look the word up as it comes. */

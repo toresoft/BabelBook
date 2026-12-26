@@ -42,6 +42,7 @@ const detail: ProjectDetail = {
     { phase: "compose", state: "waiting", startedAt: null, endedAt: null, done: null, total: null, info: null },
   ],
   finishedAt: null,
+  leftover: 0,
 };
 
 function bridge(project: ProjectDetail | null = detail) {
@@ -145,6 +146,33 @@ describe("Project", () => {
     refuse = false;
     await fixture.componentInstance.start();
     fixture.detectChanges();
+    expect(alert()).toBeNull();
+  });
+
+  it("asks again for what the book was left without, and says so when it cannot", async () => {
+    const answer = bridge({ ...detail, state: "incomplete", actions: ["COMPOSE", "REVISE"], leftover: 2 });
+    let refuse = true;
+    const invoke = vi.fn(async (channel: string, payload?: unknown) => {
+      if (channel === "run.retry" && refuse) throw { code: "ENGINE_BUSY", fault: "config" };
+      return answer(channel, payload);
+    });
+    const { fixture } = mount(invoke as unknown as ReturnType<typeof bridge>);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const press = async (): Promise<void> => {
+      fixture.nativeElement.querySelector("[data-testid=alert-retry]").click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    const alert = (): HTMLElement | null =>
+      fixture.nativeElement.querySelector("[data-testid=start-failure]");
+
+    await press();
+    expect(invoke).toHaveBeenCalledWith("run.retry", { projectId: "p1" });
+    expect(alert()?.textContent).toContain(it_IT.codes.ENGINE_BUSY);
+
+    refuse = false;
+    await press();
     expect(alert()).toBeNull();
   });
 

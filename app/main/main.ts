@@ -508,6 +508,7 @@ app.whenReady().then(async () => {
     startRun: (projectId) => runtime.start(projectId),
     composeAgain: (projectId) => runtime.recompose(projectId),
     revise: (projectId, unitIds, decide) => runtime.revise(projectId, unitIds, decide),
+    retry: (projectId) => runtime.retry(projectId),
     pauseRun: (projectId) => runtime.pause(projectId),
     approveGate: (projectId, gate) => runtime.approve(projectId, gate),
     verifyProvider: verify,

@@ -821,7 +821,7 @@ describe("persisted project machine", () => {
     ).run();
     db.prepare(`
       INSERT INTO run_event (id, run_id, at, code, severity, payload_json)
-      VALUES ('e1','r1','2026-08-24','unit-fell-back','degradation','{}')
+      VALUES ('e1','r1','2026-08-24','document-skipped','degradation','{}')
     `).run();
     const host = makeMachineHost(db, "p1", { hasLanguage: true });
 

@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { REASONING_LEVELS, type LayoutKind, type ProjectDetail, type ReasoningLevel } from "../../shared/dto.ts";
 import { coverUrl } from "../protocol.ts";
 import { makeMachineHost } from "../run/machine-host.ts";
+import { unitsToRetry } from "../run/left.ts";
 import { statesOf } from "../run/states.ts";
 import { phasesOf } from "./phases.ts";
 
@@ -104,6 +105,11 @@ export function projectDetail(db: DatabaseSync, projectId: string): ProjectDetai
     .filter((entry) => entry.kind === "project" && entry.name === "done")
     .at(-1)?.enteredAt ?? null;
 
+  // Asked of the machine, never derived from the state name.
+  const actions = makeMachineHost(db, projectId, {
+    hasLanguage: row.source_language !== null,
+  }).allows;
+
   return {
     id: row.id,
     title: row.title,
@@ -128,10 +134,8 @@ export function projectDetail(db: DatabaseSync, projectId: string): ProjectDetai
       ? row.reasoning_level as ReasoningLevel
       : "off",
     createdAt: row.created_at,
-    // Asked of the machine, never derived from the state name.
-    actions: makeMachineHost(db, projectId, {
-      hasLanguage: row.source_language !== null,
-    }).allows,
+    actions,
+    leftover: actions.includes("REVISE") ? unitsToRetry(db, projectId).length : 0,
     tokens: { in: Number(row.tokens_in), out: Number(row.tokens_out), reasoning: Number(row.tokens_reasoning) },
     // The subquery yields null when any run is unpriced, which is the only
     // honest thing to show then: not a smaller number that reads like a total.
