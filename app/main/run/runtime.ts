@@ -49,6 +49,12 @@ interface ProjectRow {
   auto_accept_exclusions: number;
 }
 
+/** What `prepare` resolves and `launch` sends. */
+interface Prepared {
+  config: RunConfig;
+  backend: BackendSpec;
+}
+
 /**
  * A refusal the interface can name, because it was foreseen.
  *
@@ -423,20 +429,15 @@ export function makeRunRuntime(deps: RunRuntimeDeps): RunRuntime {
     onCrash,
   });
 
-  function launch(projectId: string, row: ProjectRow): void {
-    const runId = randomUUID();
-    db.prepare("INSERT INTO run (id, project_id, phase, started_at) VALUES (?,?,'translate',?)")
-      .run(runId, projectId, new Date().toISOString());
-    // Best-effort, at the start rather than the end: the pruning of old
-    // diaries must never be the thing a run waits on, and a run that is
-    // starting is the only moment that knows how many came before.
-    void pruneDiagnostics(diagnosticsDir(row.workspace_path));
-
-    if (engine === null || !engine.alive) {
-      engine = startEngine();
-      engine.on(onEngineMessage);
-    }
-
+  /**
+   * Everything a run needs that can be refused, resolved before anything moves.
+   *
+   * It used to happen after the machine had been told START. A key that could
+   * not be read threw in between, and the book stayed `running` with no engine
+   * behind it: a screen saying "in corso" about work nobody was doing. Nothing
+   * here writes, so a start that fails leaves the book exactly where it was.
+   */
+  function prepare(projectId: string, row: ProjectRow): Prepared {
     const settings = deps.settings();
     // The model's declared window, when there is one to read: it reaches the
     // planner, which can only use it to cut smaller — never to merge more.
@@ -471,11 +472,12 @@ export function makeRunRuntime(deps: RunRuntimeDeps): RunRuntime {
       // plan's contract, and work made with it off is different work.
       true,
     );
-    // Written down, because every screen reads the key from here: the library
-    // counts progress under it, the units tab shows translations under it, and
-    // the report is built from it. A key computed and not stored would leave
-    // all three answering about whatever key they happened to find.
-    db.prepare("UPDATE project SET cache_key = ? WHERE id = ?").run(key, projectId);
+    // Forked here for the same reason: a process that will not start is one
+    // more way for a run to be refused, and an idle engine costs nothing.
+    if (engine === null || !engine.alive) {
+      engine = startEngine();
+      engine.on(onEngineMessage);
+    }
 
     const config: RunConfig = {
       projectId,
@@ -488,9 +490,27 @@ export function makeRunRuntime(deps: RunRuntimeDeps): RunRuntime {
       contextWindowTokens,
     };
 
+    return { config, backend };
+  }
+
+  function launch(projectId: string, row: ProjectRow, { config, backend }: Prepared): void {
+    const runId = randomUUID();
+    db.prepare("INSERT INTO run (id, project_id, phase, started_at) VALUES (?,?,'translate',?)")
+      .run(runId, projectId, new Date().toISOString());
+    // Best-effort, at the start rather than the end: the pruning of old
+    // diaries must never be the thing a run waits on, and a run that is
+    // starting is the only moment that knows how many came before.
+    void pruneDiagnostics(diagnosticsDir(row.workspace_path));
+
+    // Written down, because every screen reads the key from here: the library
+    // counts progress under it, the units tab shows translations under it, and
+    // the report is built from it. A key computed and not stored would leave
+    // all three answering about whatever key they happened to find.
+    db.prepare("UPDATE project SET cache_key = ? WHERE id = ?").run(config.cacheKey, projectId);
+
     activeId = projectId;
     activeRunId = runId;
-    engine.send({
+    engine!.send({
       type: "start",
       projectId,
       runId,
@@ -525,9 +545,9 @@ export function makeRunRuntime(deps: RunRuntimeDeps): RunRuntime {
         return;
       }
 
-      let accepted = true;
+      let event: ProjectEvent;
       if (host.state === "ready") {
-        accepted = host.send({ type: "START" });
+        event = { type: "START" };
       } else if (host.state === "paused" || host.state === "failed") {
         // A stop is exactly the window in which the file on disk has time to
         // change, so the hash is recomputed before the machine is asked. A run
@@ -535,7 +555,7 @@ export function makeRunRuntime(deps: RunRuntimeDeps): RunRuntime {
         // managed to translate is in the store under the key the next run
         // reads, so resuming costs only what is left.
         if (!(await sourceMatches(row))) throw new RunRefusedError("SOURCE_CHANGED");
-        accepted = host.send({ type: "RESUME" });
+        event = { type: "RESUME" };
       } else if (host.state === "waiting-terms" || host.state === "waiting-code") {
         throw new RunRefusedError("GATE_OPEN");
       } else if (host.state === "new" || host.state === "needs-language") {
@@ -546,8 +566,9 @@ export function makeRunRuntime(deps: RunRuntimeDeps): RunRuntime {
         throw new RunRefusedError(`RUN_STATE_${host.state.toUpperCase()}`);
       }
 
-      if (!accepted) throw new RunRefusedError("MACHINE_REFUSED");
-      launch(projectId, row);
+      const prepared = prepare(projectId, row);
+      if (!host.send(event)) throw new RunRefusedError("MACHINE_REFUSED");
+      launch(projectId, row, prepared);
     },
 
     /**
@@ -599,8 +620,13 @@ export function makeRunRuntime(deps: RunRuntimeDeps): RunRuntime {
       const event: ProjectEvent = gate === "terms"
         ? { type: "TERMS_APPROVED" }
         : { type: "CODE_REVIEWED" };
+      // Asked before preparing, so a closed gate is still called a closed
+      // gate, and sent after, so one that opens onto nothing stays shut.
+      if (!(host.allows as string[]).includes(event.type)) throw new RunRefusedError("GATE_CLOSED");
+      const row = project(projectId);
+      const prepared = prepare(projectId, row);
       if (!host.send(event)) throw new RunRefusedError("GATE_CLOSED");
-      launch(projectId, project(projectId));
+      launch(projectId, row, prepared);
     },
 
     async shutdown(): Promise<void> {

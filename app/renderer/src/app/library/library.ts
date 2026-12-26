@@ -7,6 +7,7 @@ import { TranslocoDirective, TranslocoService } from "@jsverse/transloco";
 import { isBucket } from "../../../../shared/buckets.js";
 import type { ProjectSummary, Provider } from "../../../../shared/dto.js";
 import { IpcService } from "../core/ipc.service";
+import { tell, type Told } from "../core/failure";
 import { tone as toneOf, type Tone } from "../core/tones";
 
 @Component({
@@ -24,6 +25,9 @@ export class Library implements OnDestroy {
   readonly bucket = input<string>("all");
 
   readonly providers = signal<Provider[]>([]);
+
+  /** The last start that was refused, and whose: a shelf holds many books. */
+  readonly startFailure = signal<{ title: string; told: Told } | null>(null);
 
   /**
    * Whether anything here could translate a book.
@@ -117,10 +121,15 @@ export class Library implements OnDestroy {
   }
 
   /** Start and resume are the same command: the machine decides which is lawful. */
-  onStart(project: ProjectSummary): void {
-    // A refusal (an open gate, a busy engine) leaves the tile in the state it
-    // shows; the screens that explain why are the next plan's work.
-    void this.#ipc.invoke("run.start", { projectId: project.id }).catch(() => {});
+  async onStart(project: ProjectSummary): Promise<void> {
+    this.startFailure.set(null);
+    try {
+      await this.#ipc.invoke("run.start", { projectId: project.id });
+    } catch (error) {
+      // A refusal leaves the tile in the state it shows, which without a word
+      // is indistinguishable from a button that does nothing.
+      this.startFailure.set({ title: project.title, told: tell(this.#transloco, error) });
+    }
   }
 
   onPause(project: ProjectSummary): void {

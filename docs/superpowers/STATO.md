@@ -52,8 +52,8 @@ nei messaggi di commit, la traccia di cosa è stato corretto e perché.
 | Estrazione dei termini per conteggio | **in `master`** (6 settembre) | `core/analyze/frequency.ts`, `core/analyze/candidates.ts` |
 | Ragionamento sul progetto e selettore dei modelli | **in `master`** (9 settembre), nella v0.9.0 | `app/main/projects/reasoning.ts`, `app/renderer/src/app/core/model-picker.ts`, migrazioni 018 e 019 |
 
-Suite, misurata il 2026-12-26 con Node 26.13.1: **1256 test verdi** (443 core,
-606 app, 207 componenti) piu' **18 prove end-to-end verdi** e una saltata — `packaged`, che gira solo contro un pacchetto
+Suite, misurata il 2026-12-26 con Node 26.13.1: **1264 test verdi** (443 core,
+610 app, 211 componenti) piu' **18 prove end-to-end verdi** e una saltata — `packaged`, che gira solo contro un pacchetto
 gia' costruito. Fra le altre: un libro intero dal file all'EPUB tradotto, una
 pausa con ripresa che non ritraduce nulla, una persona che attraversa a mano i
 due gate, la modifica di un termine che dichiara cosa disferebbe prima di
@@ -123,6 +123,13 @@ tredici esecuzioni rosse di fila dal 29 agosto: tre prove rimaste indietro e un
 browser che il workflow non installava. Finche' era sempre rossa non segnalava
 i guasti nuovi, ed e' cosi' che quelle prove sono derivate senza che nessuno se
 ne accorgesse. Se torna rossa, si guarda subito.
+
+**Un libro «in corso» che nessuno traduceva** (corretto nella v0.9.1). Dopo una
+reinstallazione il portachiavi era un altro, la chiave salvata non si decifrava
+piu', e l'errore arrivava dopo che la macchina a stati aveva gia' accettato
+START. Ora `prepare` in `runtime.ts` risolve tutto cio' che si puo' rifiutare
+prima di muovere lo stato, `KEY_UNREADABLE` ha la sua frase, e libreria e
+progetto mostrano un avvio rifiutato invece di ingoiarlo.
 
 I pacchetti li costruisce il workflow di release: la v0.8.0 e' uscita con
 `.AppImage`, `.deb`, `.rpm` ed `.exe`. Per farli in locale su Fedora serve

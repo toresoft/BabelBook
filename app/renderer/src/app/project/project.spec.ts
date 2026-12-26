@@ -103,6 +103,51 @@ describe("Project", () => {
     expect(text).not.toContain(catalogue.library["pause"]);
   });
 
+  it.each([
+    ["waiting-terms", "approve-gate"],
+    ["waiting-code", "approve-exclusions"],
+  ] as const)("says why a book at %s would not go on", async (state, button) => {
+    const answer = bridge({ ...detail, state, actions: [] });
+    const invoke = vi.fn(async (channel: string, payload?: unknown) => {
+      if (channel === "run.approve") throw { code: "KEY_UNREADABLE", fault: "config" };
+      return answer(channel, payload);
+    });
+    const { fixture } = mount(invoke as unknown as ReturnType<typeof bridge>);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    fixture.nativeElement.querySelector(`[data-testid=${button}]`).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector("[data-testid=start-failure]")?.textContent)
+      .toContain(it_IT.codes.KEY_UNREADABLE);
+  });
+
+  it("says why the run would not start, and reloads what the book really is", async () => {
+    const answer = bridge({ ...detail, state: "ready", actions: ["START"] });
+    let refuse = true;
+    const invoke = vi.fn(async (channel: string, payload?: unknown) => {
+      if (channel === "run.start" && refuse) throw { code: "KEY_UNREADABLE", fault: "config" };
+      return answer(channel, payload);
+    });
+    const { fixture } = mount(invoke as unknown as ReturnType<typeof bridge>);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const alert = (): HTMLElement | null =>
+      fixture.nativeElement.querySelector("[data-testid=start-failure]");
+
+    await fixture.componentInstance.start();
+    fixture.detectChanges();
+    expect(alert()?.textContent).toContain(it_IT.codes.KEY_UNREADABLE);
+
+    refuse = false;
+    await fixture.componentInstance.start();
+    fixture.detectChanges();
+    expect(alert()).toBeNull();
+  });
+
   /**
    * A book composed wrong stayed composed wrong: `done` allowed nothing, so
    * the screen showed no button and the only way out was to translate the

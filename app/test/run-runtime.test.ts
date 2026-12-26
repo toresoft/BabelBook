@@ -498,6 +498,65 @@ describe("a run that stops", () => {
   });
 });
 
+/**
+ * Production break: the machine was moved to `running` first and the backend
+ * was built after. A key that could not be read threw in between, and the book
+ * stayed "in corso" with no engine behind it, for as long as anyone watched.
+ */
+describe("a run that cannot be started", () => {
+  function refusing(state: "ready" | "waiting-terms") {
+    const db = openDatabase(":memory:");
+    migrate(db, loadMigrations("app/main/db/migrations"));
+    db.prepare(`
+      INSERT INTO project (id, filename, title, workspace_path, source_sha256, created_at,
+                           source_language, target_language, state, layout)
+      VALUES ('p1', 'p1.epub', 'One', '/p1', 'sha-p1', '2026-09-01T09:00:00.000Z',
+              'en', 'it', ?, 'reflowable')
+    `).run(state);
+    const engine = fakeEngine();
+    let readable = false;
+    const runtime = makeRunRuntime({
+      db,
+      settings: () => ({ concurrency: 2 }),
+      backendSpec: () => {
+        if (!readable) throw new BabelError("unreadable", { code: "KEY_UNREADABLE", fault: "config" });
+        return { kind: "fake" };
+      },
+      broadcast: () => {},
+    });
+    const runs = (): number =>
+      (db.prepare("SELECT count(*) AS n FROM run").get() as { n: number }).n;
+    return { db, engine, runtime, runs, repair: (): void => { readable = true; } };
+  }
+
+  it("leaves the book where it was, says why, and starts once the cause is gone", async () => {
+    const { db, engine, runtime, runs, repair } = refusing("ready");
+
+    await expect(runtime.start("p1")).rejects.toMatchObject({ code: "KEY_UNREADABLE" });
+    expect(stateOf(db, "p1")).toBe("ready");
+    expect(runtime.active).toBeNull();
+    expect(runs()).toBe(0);
+    expect(engine.sent.some((sent) => (sent as { type?: string }).type === "start")).toBe(false);
+
+    repair();
+    await runtime.start("p1");
+    expect(stateOf(db, "p1")).toBe("running");
+    expect(runs()).toBe(1);
+  });
+
+  it("does not close a gate it could not walk through", async () => {
+    const { db, runtime, runs, repair } = refusing("waiting-terms");
+
+    await expect(runtime.approve("p1", "terms")).rejects.toMatchObject({ code: "KEY_UNREADABLE" });
+    expect(stateOf(db, "p1")).toBe("waiting-terms");
+    expect(runs()).toBe(0);
+
+    repair();
+    await runtime.approve("p1", "terms");
+    expect(stateOf(db, "p1")).toBe("running");
+  });
+});
+
 describe("where the runtime reads the two gates", () => {
   it("takes them off the project's row, and not off the settings", async () => {
     const dir = await mkdtemp(join(tmpdir(), "babelbook-run-gates-"));

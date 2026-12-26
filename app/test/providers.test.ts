@@ -83,6 +83,29 @@ describe("providers", () => {
       .toThrow(/KEYRING_UNAVAILABLE/);
   });
 
+  /**
+   * Production break: the system was reinstalled, the keyring with it, and the
+   * bytes sealed by the old one stayed in the database. The keyring was
+   * available and decrypting threw a bare error, so the reader was told that
+   * something had failed in a way nobody had named.
+   */
+  it("says a stored key cannot be read, when the keyring that sealed it is gone", () => {
+    const d = db();
+    const p = createProvider(d, crypto, { ...acme, apiKey: "sk-secret" });
+    const replaced = {
+      ...crypto,
+      decrypt: (): string => { throw new Error("Error while decrypting the ciphertext"); },
+    };
+
+    let thrown: unknown;
+    try { readKey(d, replaced, p.id); } catch (error) { thrown = error; }
+    expect(thrown).toMatchObject({ code: "KEY_UNREADABLE", fault: "config" });
+
+    // Typing it again is the whole cure, and needs nothing from the old bytes.
+    updateProvider(d, crypto, p.id, { apiKey: "sk-again" });
+    expect(readKey(d, crypto, p.id)).toBe("sk-again");
+  });
+
   it("clears the key only when clearing is said on purpose", () => {
     const d = db();
     const p = createProvider(d, crypto, { ...acme, apiKey: "sk-secret" });

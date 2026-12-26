@@ -61,6 +61,11 @@ describe("verifyProvider", () => {
 });
 
 describe("classifyError", () => {
+  it("tells an unreadable key from a refused one", () => {
+    const unreadable = Object.assign(new Error("the stored key cannot be read"), { code: "KEY_UNREADABLE" });
+    expect(classifyError(unreadable)).toBe("unreadable-key");
+  });
+
   it("carries a resolution failure over to the same vocabulary", () => {
     expect(classifyError(new ModelSpecError("PACKAGE_MISSING", "ghost:m1", "not installed")))
       .toBe("package-missing");

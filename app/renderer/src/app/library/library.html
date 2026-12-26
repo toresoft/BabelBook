@@ -24,6 +24,16 @@
     </p>
   }
 
+  @if (startFailure(); as failed) {
+    <div class="alert alert-error" role="alert" data-testid="start-failure">
+      <div>
+        <p>{{ t('library.startFailed', { title: failed.title }) }}</p>
+        <p class="text-sm">{{ failed.told.body }}</p>
+        @if (failed.told.hint; as hint) { <p class="text-sm opacity-70">{{ hint }}</p> }
+      </div>
+    </div>
+  }
+
   @if (projects().length === 0 && !loading()) {
     <!-- The whole library empty and one group empty are two different silences:
          only the first promises there is nothing to start from. -->

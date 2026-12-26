@@ -89,6 +89,34 @@ describe("Library", () => {
     expect(at(".tile__meta")).toBeLessThan(at(".tile__progress"));
   });
 
+  /** Swallowed, the refusal looked exactly like a book that was translating. */
+  it("says why a book would not start, and which one, until it does", async () => {
+    let refuse = true;
+    const { fixture } = mount({
+      "projects.list": [{ ...summary, state: "ready" }],
+      "run.start": () => {
+        if (refuse) throw { code: "KEY_UNREADABLE", fault: "config" };
+      },
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const alert = (): HTMLElement | null =>
+      fixture.nativeElement.querySelector("[data-testid=start-failure]");
+    const press = async (): Promise<void> => {
+      fixture.nativeElement.querySelector("[data-testid=start]").click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+
+    await press();
+    expect(alert()?.textContent).toContain("A Book");
+    expect(alert()?.textContent).toContain(it_IT.codes.KEY_UNREADABLE);
+
+    refuse = false;
+    await press();
+    expect(alert()).toBeNull();
+  });
+
   it("tells the state at a glance, not as a grey word among the others", async () => {
     const { fixture } = mount();
     await fixture.whenStable();

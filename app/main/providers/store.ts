@@ -276,7 +276,18 @@ export function readKey(db: DatabaseSync, crypto: Crypto, id: string): string | 
   }
   // node:sqlite yields a plain Uint8Array; `Crypto` speaks Buffer, and
   // `safeStorage.decryptString` accepts nothing else.
-  return crypto.decrypt(Buffer.from(row.api_key_encrypted));
+  try {
+    return crypto.decrypt(Buffer.from(row.api_key_encrypted));
+  } catch {
+    // The keyring answers and is not the one that sealed this: a reinstalled
+    // system, a wallet recreated, a database copied from another machine. The
+    // bytes are lost for good, and typing the key again is the only cure, so
+    // that is what the code has to be able to say.
+    throw new ProviderStoreError(
+      "KEY_UNREADABLE",
+      "the stored key was sealed by a keyring that is no longer here",
+    );
+  }
 }
 
 export function routeDefaults(route: string): Record<string, unknown> {

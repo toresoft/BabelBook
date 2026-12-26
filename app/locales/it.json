@@ -17,6 +17,7 @@
     "application": "Applicazione"
   },
   "library": {
+    "startFailed": "«{{title}}» non è partito.",
     "empty": "Nessun progetto. Comincia da un EPUB.",
     "emptyBucket": "Nessun libro in questo gruppo.",
     "newProject": "Nuovo progetto",
@@ -44,6 +45,7 @@
     "last": "Ultima pagina"
   },
   "project": {
+    "startFailed": "La traduzione non è partita.",
     "back": "Torna alla libreria",
     "tabs": {
       "terms": "Termini",
@@ -425,6 +427,7 @@
     "crashed": "EPUBCheck si è interrotto."
   },
   "verify": {
+    "unreadable-key": "La chiave salvata non si può più leggere: il portachiavi del sistema è cambiato. Modifica il provider e inseriscila di nuovo.",
     "missing-key": "Manca la chiave: questo provider non ne ha una.",
     "package-missing": "Il pacchetto della rotta non è installato su questa macchina.",
     "unsupported-provider": "babelBook non serve questo provider. Aggiungilo come endpoint compatibile, scrivendone l'indirizzo.",
@@ -557,6 +560,7 @@
     "PROVIDER_REFUSED_SHAPE": "Questo endpoint non sa imporre una forma alle risposte: la traduzione continua chiedendola a parole.",
     "PROVIDER_REFUSED_REQUEST": "Il provider ha rifiutato la richiesta cosi' com'era scritta.",
     "PROVIDER_UNKNOWN": "Il provider ha rifiutato la richiesta senza spiegarsi.",
+    "KEY_UNREADABLE": "La chiave API salvata per questo provider non si può più leggere: il portachiavi del sistema è cambiato. Inseriscila di nuovo in Impostazioni → Provider.",
     "MODEL_NOT_FOUND": "Il provider non conosce questo modello.",
     "CONTEXT_EXCEEDED": "La richiesta non entra nella finestra del modello.",
     "RESPONSE_UNUSABLE": "La risposta non aveva la forma richiesta.",

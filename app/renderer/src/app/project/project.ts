@@ -2,8 +2,9 @@ import {
   ChangeDetectionStrategy, Component, computed, effect, inject, input, OnDestroy, signal,
 } from "@angular/core";
 import { Router, RouterLink } from "@angular/router";
-import { TranslocoDirective } from "@jsverse/transloco";
+import { TranslocoDirective, TranslocoService } from "@jsverse/transloco";
 import { RUN_PHASES, type ProjectDetail, type RunPhase } from "../../../../shared/dto.js";
+import { tell, type Told } from "../core/failure";
 import { IpcService } from "../core/ipc.service";
 import { Exclusions } from "./exclusions/exclusions";
 import { ReportView } from "./report/report";
@@ -37,6 +38,9 @@ export class Project implements OnDestroy {
   readonly project = signal<ProjectDetail | null>(null);
   readonly tab = signal<Tab>("terms");
   readonly phase = signal<string | null>(null);
+
+  /** Why the last start, or the last gate, did not set the run going. */
+  readonly startFailure = signal<Told | null>(null);
 
   /**
    * Whether a download asked for is still being answered.
@@ -86,6 +90,7 @@ export class Project implements OnDestroy {
 
   #ipc = inject(IpcService);
   #router = inject(Router);
+  #transloco = inject(TranslocoService);
   #unsubscribe: Array<() => void> = [];
 
   constructor() {
@@ -196,8 +201,18 @@ export class Project implements OnDestroy {
   }
 
   async start(): Promise<void> {
-    await this.#ipc.invoke("run.start", { projectId: this.id() });
+    this.startFailure.set(null);
+    try {
+      await this.#ipc.invoke("run.start", { projectId: this.id() });
+    } catch (error) {
+      this.refused(error);
+    }
     await this.reload();
+  }
+
+  /** Said by the gates too: approving one is another way of starting a run. */
+  refused(error: unknown): void {
+    this.startFailure.set(error === null ? null : tell(this.#transloco, error));
   }
 
   /**

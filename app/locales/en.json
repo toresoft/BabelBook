@@ -17,6 +17,7 @@
     "application": "Application"
   },
   "library": {
+    "startFailed": "“{{title}}” did not start.",
     "empty": "No projects yet. Start from an EPUB.",
     "emptyBucket": "No books in this group.",
     "newProject": "New project",
@@ -44,6 +45,7 @@
     "last": "Last page"
   },
   "project": {
+    "startFailed": "The translation did not start.",
     "back": "Back to the library",
     "tabs": {
       "terms": "Terms",
@@ -425,6 +427,7 @@
     "crashed": "EPUBCheck crashed."
   },
   "verify": {
+    "unreadable-key": "The saved key can no longer be read: the system keyring has changed. Edit the provider and enter it again.",
     "missing-key": "No key: this provider does not have one.",
     "package-missing": "The route's package is not installed on this machine.",
     "unsupported-provider": "babelBook does not serve this provider. Add it as a compatible endpoint, giving its address.",
@@ -557,6 +560,7 @@
     "PROVIDER_REFUSED_SHAPE": "This endpoint cannot impose a shape on its answers: the translation carries on asking for one in words.",
     "PROVIDER_REFUSED_REQUEST": "The provider refused the request as it was written.",
     "PROVIDER_UNKNOWN": "The provider refused the request without explaining itself.",
+    "KEY_UNREADABLE": "The API key saved for this provider can no longer be read: the system keyring has changed. Enter it again in Settings → Providers.",
     "MODEL_NOT_FOUND": "The provider does not know this model.",
     "CONTEXT_EXCEEDED": "The request does not fit in the model's window.",
     "RESPONSE_UNUSABLE": "The answer did not have the required shape.",

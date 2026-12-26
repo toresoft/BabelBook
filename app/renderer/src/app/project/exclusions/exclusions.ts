@@ -1,5 +1,5 @@
 import {
-  ChangeDetectionStrategy, Component, computed, effect, inject, input, OnDestroy, signal,
+  ChangeDetectionStrategy, Component, computed, effect, inject, input, OnDestroy, output, signal,
 } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { TranslocoDirective, TranslocoService } from "@jsverse/transloco";
@@ -42,6 +42,8 @@ const PAGE_SIZES = [10, 20, 30] as const;
 })
 export class Exclusions implements OnDestroy {
   readonly projectId = input.required<string>();
+  /** What stopped the run from going on past this gate; null as it is asked again. */
+  readonly refused = output<unknown>();
   readonly columns = COLUMNS;
   readonly pageSizes = PAGE_SIZES;
   readonly gap = GAP;
@@ -205,6 +207,11 @@ export class Exclusions implements OnDestroy {
   /** Unblocks the machine. Saving first: deciding is not committing. */
   async approveGate(): Promise<void> {
     await this.save();
-    await this.#ipc.invoke("run.approve", { projectId: this.projectId(), gate: "code" });
+    this.refused.emit(null);
+    try {
+      await this.#ipc.invoke("run.approve", { projectId: this.projectId(), gate: "code" });
+    } catch (error) {
+      this.refused.emit(error);
+    }
   }
 }

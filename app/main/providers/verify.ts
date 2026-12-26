@@ -16,7 +16,7 @@ export interface VerifyResult {
 }
 
 export type VerifyCode =
-  | "missing-key" | "package-missing" | "unsupported-provider" | "unauthorized"
+  | "missing-key" | "unreadable-key" | "package-missing" | "unsupported-provider" | "unauthorized"
   | "unreachable" | "bad-spec" | "unknown";
 
 export interface VerifyDeps {
@@ -38,6 +38,7 @@ const SPEC_CODES: Record<string, VerifyCode> = {
   PACKAGE_MISSING: "package-missing",
   UNSUPPORTED_ROUTE: "unsupported-provider",
   MISSING_KEY: "missing-key",
+  KEY_UNREADABLE: "unreadable-key",
   MISSING_ROUTE: "bad-spec",
   INVALID_ROUTE: "bad-spec",
   MISSING_ID: "bad-spec",

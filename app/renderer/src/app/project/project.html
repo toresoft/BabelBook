@@ -62,6 +62,16 @@
         {{ t('project.translated', { done: found.progress.done, total: found.progress.total }) }}
       </p>
 
+      @if (startFailure(); as failed) {
+        <div class="alert alert-error" role="alert" data-testid="start-failure">
+          <div>
+            <p>{{ t('project.startFailed') }}</p>
+            <p class="text-sm">{{ failed.body }}</p>
+            @if (failed.hint; as hint) { <p class="text-sm opacity-70">{{ hint }}</p> }
+          </div>
+        </div>
+      }
+
       <nav class="tabs tabs-border">
         @for (name of tabs; track name) {
           <button
@@ -77,8 +87,8 @@
 
       <div class="project__panel">
         @switch (tab()) {
-          @case ("terms") { <bb-terms [projectId]="found.id" /> }
-          @case ("exclusions") { <bb-exclusions [projectId]="found.id" /> }
+          @case ("terms") { <bb-terms [projectId]="found.id" (refused)="refused($event)" /> }
+          @case ("exclusions") { <bb-exclusions [projectId]="found.id" (refused)="refused($event)" /> }
           @case ("units") { <bb-units [projectId]="found.id" /> }
           @case ("report") { <bb-report [projectId]="found.id" /> }
         }
