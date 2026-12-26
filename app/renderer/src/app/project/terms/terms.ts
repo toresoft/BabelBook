@@ -43,7 +43,12 @@ const PAGE_SIZES = [10, 20, 30] as const;
 })
 export class Terms implements OnDestroy {
   readonly projectId = input.required<string>();
-  /** What stopped the run from going on past this gate; null as it is asked again. */
+  /**
+   * Whether the machine is waiting for this gate. The tab is there for the
+   * whole life of the book, and "save and go on" has somewhere to go only here.
+   */
+  readonly gate = input(false);
+  /** What stopped the run from going on; null as it is asked again. */
   readonly refused = output<unknown>();
   readonly approvals = APPROVALS;
   readonly columns = COLUMNS;
@@ -157,15 +162,22 @@ export class Terms implements OnDestroy {
    * Only for a term that was already approved: an edit to something still
    * pending cannot invalidate anything, because nothing was translated under
    * it yet, and asking would be a question with a known answer.
+   *
+   * It asks about every approved term staged so far, because one press of save
+   * applies them all: asking about the last alone announced its units and left
+   * the others' translations carrying the old word.
    */
   async edit(id: string, patch: { target?: string | null; rule?: TermRule }): Promise<void> {
     this.stage(id, patch);
 
-    const term = this.terms().find((row) => row.id === id);
-    if (term === undefined || term.approval !== "approved") return;
+    const staged = this.edits();
+    const termIds = this.terms()
+      .filter((row) => row.approval === "approved" && row.id in staged)
+      .map((row) => row.id);
+    if (!termIds.includes(id)) return;
 
     const preview = await this.#ipc.invoke("terms.previewInvalidation", {
-      projectId: this.projectId(), termIds: [id],
+      projectId: this.projectId(), termIds,
     });
     this.invalidation.set(preview.units.length === 0 ? null : preview);
   }
@@ -231,31 +243,39 @@ export class Terms implements OnDestroy {
         ...(edit.rule === undefined ? {} : { rule: edit.rule }),
       }));
     if (decisions.length === 0) return;
-    await this.send(decisions);
+    await this.send(decisions, this.invalidation()?.units);
   }
 
+  /** `retranslate` is what the warning announced, and only a press under that warning sends it. */
   async send(decisions: Array<{
     id: string; approval: "approved" | "rejected"; target?: string | null; rule?: TermRule;
-  }>): Promise<void> {
+  }>, retranslate?: string[]): Promise<void> {
     this.saving.set(true);
     this.failure.set(null);
     try {
       // One call. Forty separate transactions leave the gate half-answered
       // when one of them fails, and nothing downstream can tell that apart
       // from a user who approved exactly those and no others.
-      await this.#ipc.invoke("terms.decide", { projectId: this.projectId(), decisions });
+      await this.#ipc.invoke("terms.decide", {
+        projectId: this.projectId(), decisions,
+        ...(retranslate === undefined ? {} : { retranslate }),
+      });
 
-      const affected = this.invalidation();
-      if (affected !== null) {
-        await this.#ipc.invoke("terms.invalidate", {
-          projectId: this.projectId(), unitIds: affected.units,
-        });
+      if (retranslate !== undefined) {
         this.invalidation.set(null);
+        this.refused.emit(null);
       }
-      this.edits.set({});
+      // Only what was sent: approving the pending terms says nothing about an
+      // edit still waiting for its own confirmation.
+      const sent = new Set(decisions.map((decision) => decision.id));
+      this.edits.update((all) =>
+        Object.fromEntries(Object.entries(all).filter(([id]) => !sent.has(id))));
       await this.reload();
     } catch (error) {
       this.failure.set((error as { code?: string }).code ?? "unknown");
+      // With units to redo, saving is also starting, and what stopped it has a
+      // name: another book on the engine, a key that cannot be read.
+      if (retranslate !== undefined) this.refused.emit(error);
     } finally {
       this.saving.set(false);
     }

@@ -233,8 +233,10 @@
     <button type="button" class="btn" data-testid="save-terms" [disabled]="saving() || decided() === 0" (click)="save()">
       {{ t('terms.save', { count: decided() }) }}
     </button>
-    <button type="button" class="btn btn-primary" data-testid="approve-gate" [disabled]="saving()" (click)="approveGate()">
-      {{ t('terms.approveGate') }}
-    </button>
+    @if (gate()) {
+      <button type="button" class="btn btn-primary" data-testid="approve-gate" [disabled]="saving()" (click)="approveGate()">
+        {{ t('terms.approveGate') }}
+      </button>
+    }
   </div>
 </section>

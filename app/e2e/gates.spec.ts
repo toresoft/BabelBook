@@ -1,7 +1,9 @@
-import { mkdtemp, readdir, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { readEpub } from "../../core/epub/index.ts";
 import { buildEpub } from "../../core/test/corpus/build.ts";
 // Node runs this file as plain ESM, which requires the attribute.
 import it from "../locales/it.json" with { type: "json" };
@@ -124,7 +126,7 @@ test("a person walks the book through both gates", async () => {
     .toBe(true);
 });
 
-test("editing a term after the run says what it would undo, before undoing it", async () => {
+test("editing a term after the run says what it would undo, then does it again", async () => {
   const dir = await mkdtemp(join(tmpdir(), "babelbook-invalidate-"));
   const epub = join(dir, "book.epub");
   await writeFile(epub, await buildEpub({
@@ -186,6 +188,36 @@ test("editing a term after the run says what it would undo, before undoing it", 
   const warning = window.getByTestId("invalidation");
   await expect(warning).toBeVisible();
   await expect(warning).toContainText("2");
+
+  // Nothing here goes through a gate any more, so nothing offers to.
+  await expect(window.getByTestId("approve-gate")).toHaveCount(0);
+
+  // And then it is accepted, which is where this test used to stop and the
+  // book used to break: the two translations went, nothing made them again,
+  // and the next download put those paragraphs back in English.
+  await window.locator("bb-detail").getByTestId("detail-close").click();
+  await window.getByTestId("confirm-invalidation").click();
+  await expect(warning).toHaveCount(0);
+
+  const orders = async (): Promise<Array<{ phase: string; ended_at: string | null }>> => {
+    const db = new DatabaseSync(join(dir, "babelbook.db"), { readOnly: true });
+    try {
+      return db.prepare("SELECT phase, ended_at FROM run ORDER BY rowid").all() as never;
+    } finally {
+      db.close();
+    }
+  };
+  // The run's own row, because `done` is also where the book started from.
+  await expect.poll(async () => (await orders()).filter((run) => run.phase === "revise" && run.ended_at !== null).length,
+    { timeout: 30_000 }).toBe(1);
+  await until(window, "done");
+
+  const [projectId] = await readdir(join(dir, "projects"));
+  const output = join(dir, "projects", projectId!, "output");
+  const [produced] = await readdir(output);
+  const chapter = (await readEpub(await readFile(join(output, produced!))))
+    .get("OEBPS/c1.xhtml")!.toString("utf8");
+  expect(chapter.match(/\[FAKE\]/g)).toHaveLength(2);
 
   await app.close();
 });

@@ -978,3 +978,54 @@ describe("project.download", () => {
     expect(opened).toEqual([produced]);
   });
 });
+
+/**
+ * One call for one decision, translations included.
+ *
+ * They used to be two: the term was saved, then its units were deleted by a
+ * channel that knew nothing about what the book would do next. A finished book
+ * did nothing next.
+ */
+describe("terms.decide", () => {
+  const decisions = [{ id: "t1", approval: "approved" as const, target: "torrente" }];
+
+  async function withTerm() {
+    const revised: Array<{ projectId: string; unitIds: string[]; saved: string }> = [];
+    const { db, deps: d } = await deps({
+      revise: async (projectId, unitIds, decide) => {
+        const decided = decide();
+        revised.push({ projectId, unitIds, saved: target() });
+        return decided;
+      },
+    });
+    const target = (): string =>
+      (db.prepare("SELECT target FROM term WHERE id = 't1'").get() as { target: string }).target;
+    db.exec(`
+      INSERT INTO project (id, filename, title, workspace_path, source_sha256, created_at,
+                           target_language, state)
+      VALUES ('p1','a.epub','A','/w','h','2026-08-24','it','done');
+      INSERT INTO term (id, project_id, source, target, rule, origin, approval_state)
+      VALUES ('t1','p1','creek','ruscello','must','extracted','approved');
+    `);
+    return { handlers: buildHandlers(d), revised, target };
+  }
+
+  it("hands the decision and the units to redo over together", async () => {
+    const { handlers, revised } = await withTerm();
+
+    expect(await handlers["terms.decide"]({
+      projectId: "p1", decisions, retranslate: ["c1.xhtml#1"],
+    })).toEqual({ approved: 1, rejected: 0 });
+
+    expect(revised).toEqual([{ projectId: "p1", unitIds: ["c1.xhtml#1"], saved: "torrente" }]);
+  });
+
+  it("saves and nothing else when there is nothing to redo", async () => {
+    const { handlers, revised, target } = await withTerm();
+
+    await handlers["terms.decide"]({ projectId: "p1", decisions });
+
+    expect(target()).toBe("torrente");
+    expect(revised).toEqual([]);
+  });
+});

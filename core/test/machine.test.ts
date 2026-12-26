@@ -165,6 +165,31 @@ describe("projectMachine", () => {
     }
   });
 
+  /**
+   * A finished book whose terminology changed has work outstanding, and an
+   * ending that accepts only COMPOSE has no way to do it.
+   *
+   * Both gates count as passed, whatever the stored context says: this book
+   * was already translated, and asking for its terms again would let the
+   * extraction overwrite the very decision that reopened it.
+   */
+  it("goes back to work on a finished book that is being revised", () => {
+    for (const state of ["done", "incomplete"] as ProjectState[]) {
+      const actor = start({}, state);
+      actor.send({ type: "REVISE" });
+      expect(actor.getSnapshot().value, state).toBe("running");
+      expect(actor.getSnapshot().context, state)
+        .toMatchObject({ hasApprovedTerms: true, hasReviewedExclusions: true });
+    }
+  });
+
+  /** A run that merely stopped is resumed, not revised: it has more left to do than one term. */
+  it("revises only what was finished", () => {
+    for (const state of ["ready", "running", "waiting-terms", "paused", "failed"] as ProjectState[]) {
+      expect(start({}, state).getSnapshot().can({ type: "REVISE" }), state).toBe(false);
+    }
+  });
+
   /** Only out of an ending: a run still going composes when it gets there. */
   it("refuses to be told to compose in the middle of the work", () => {
     for (const state of ["ready", "running", "waiting-terms", "paused"] as ProjectState[]) {

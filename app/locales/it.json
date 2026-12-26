@@ -572,6 +572,7 @@
     "COMPOSE_NO_PACKAGE": "L'archivio non contiene il documento di pacchetto.",
     "COMPOSE_NO_CACHE_KEY": "Questo progetto non ha ancora una chiave di lavoro.",
     "GATE_REFUSED": "Il controllo finale ha rifiutato il libro.",
+    "ALREADY_RUNNING": "Questo libro è già in traduzione: per cambiarne i termini, mettilo prima in pausa.",
     "ENGINE_BUSY": "Un altro libro sta occupando il motore.",
     "GATE_OPEN": "C'è una decisione in sospeso da prendere prima.",
     "NO_LANGUAGE": "Manca la lingua di destinazione.",

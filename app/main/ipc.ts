@@ -18,7 +18,7 @@ import {
   type Crypto,
 } from "./providers/store.ts";
 import { addManualTerm, decideTerms, listTerms, promoteToGlossary } from "./terms/approve.ts";
-import { applyInvalidation, previewInvalidation } from "./terms/invalidate.ts";
+import { previewInvalidation } from "./terms/invalidate.ts";
 import { clearForced, forceState, listExclusions } from "./exclusions/review.ts";
 import {
   attachToProject, deleteGlossary, detachFromProject, exportGlossary, getGlossary,
@@ -60,6 +60,8 @@ export interface IpcDeps {
   /** Puts a project in the machine's hands, and the machine's verdict on screen. */
   startRun(projectId: string): Promise<void>;
   composeAgain(projectId: string): Promise<void>;
+  /** Applies a decision, drops the translations it undoes, and has them redone. */
+  revise<T>(projectId: string, unitIds: string[], decide: () => T): Promise<T>;
   pauseRun(projectId: string): Promise<void>;
   approveGate(projectId: string, gate: "terms" | "code"): Promise<void>;
   /** One minimal call to the provider, reported as an outcome and never as a sentence. */
@@ -106,20 +108,6 @@ export function readSettings(db: DatabaseSync): Settings {
     concurrency: Number(stored.get("concurrency") ?? DEFAULT_SETTINGS.concurrency),
     epubcheckJar: stored.get("epubcheckJar") ?? null,
   };
-}
-
-/**
- * The cache key a project's translations are stored under.
- *
- * The renderer never sends it: it identifies a configuration, not a request,
- * and letting the window name it would let a bug there delete the wrong
- * generation of a book's work.
- */
-function cacheKeyOf(db: DatabaseSync, projectId: string): string {
-  const row = db.prepare("SELECT cache_key FROM project WHERE id = ?").get(projectId) as
-    { cache_key: string | null } | undefined;
-  if (row === undefined) throw new Error(`no such project: ${projectId}`);
-  return row.cache_key ?? "";
 }
 
 /**
@@ -280,8 +268,14 @@ export function buildHandlers(deps: IpcDeps): Handlers {
       // The language decides the cache key, so it is not a label: changing it
       // makes every stored translation belong to another contract. Confirming
       // it before any run starts is the cheap moment to get it right.
-      const before = deps.db.prepare("SELECT state FROM project WHERE id = ?").get(id) as
-        { state: string } | undefined;
+      const contract = deps.db.prepare(`
+        SELECT state, target_language, source_language, model_id, reasoning_level
+          FROM project WHERE id = ?
+      `);
+      const before = contract.get(id) as {
+        state: string; target_language: string; source_language: string | null;
+        model_id: string | null; reasoning_level: string;
+      } | undefined;
       if (before === undefined) throw new Error(`no such project: ${id}`);
 
       // Only when the patch speaks about them. Silence means "leave it", and
@@ -314,7 +308,18 @@ export function buildHandlers(deps: IpcDeps): Handlers {
           reasoningLevel ?? null,
           sourceLanguage ?? null, id);
 
-        const after = deps.db.prepare("SELECT state FROM project WHERE id = ?").get(id) as { state: string };
+        const after = contract.get(id) as NonNullable<typeof before>;
+        // A revision left halfway keeps the key its book was translated under,
+        // which is only right while the book is still that book. Past this
+        // point the reader has been told the old translations stop counting,
+        // so what is picked up is an ordinary run under today's key.
+        if (after.target_language !== before.target_language
+          || after.source_language !== before.source_language
+          || after.model_id !== before.model_id
+          || after.reasoning_level !== before.reasoning_level) {
+          deps.db.prepare("UPDATE run SET phase = 'translate' WHERE project_id = ? AND phase = 'revise'")
+            .run(id);
+        }
         if (after.state !== before.state) {
           enterState(deps.db, { projectId: id, kind: "project", name: after.state });
         }
@@ -464,8 +469,10 @@ export function buildHandlers(deps: IpcDeps): Handlers {
 
     "terms.list": async ({ projectId }) => listTerms(deps.db, projectId),
 
-    "terms.decide": async ({ projectId, decisions }) =>
-      decideTerms(deps.db, projectId, decisions),
+    "terms.decide": async ({ projectId, decisions, retranslate = [] }) => {
+      const decide = () => decideTerms(deps.db, projectId, decisions);
+      return retranslate.length === 0 ? decide() : deps.revise(projectId, retranslate, decide);
+    },
 
     "terms.add": async ({ projectId, ...term }) => addManualTerm(deps.db, projectId, term),
 
@@ -474,9 +481,6 @@ export function buildHandlers(deps: IpcDeps): Handlers {
 
     "terms.previewInvalidation": async ({ projectId, termIds }) =>
       previewInvalidation(deps.db, projectId, termIds),
-
-    "terms.invalidate": async ({ projectId, unitIds }) =>
-      applyInvalidation(deps.db, projectId, unitIds, cacheKeyOf(deps.db, projectId)),
 
     "exclusions.list": async ({ projectId }) => listExclusions(deps.db, projectId),
 

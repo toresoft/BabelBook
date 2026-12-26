@@ -572,6 +572,7 @@
     "COMPOSE_NO_PACKAGE": "The archive does not contain the package document.",
     "COMPOSE_NO_CACHE_KEY": "This project has no work key yet.",
     "GATE_REFUSED": "The final check refused the book.",
+    "ALREADY_RUNNING": "This book is already being translated: to change its terms, pause it first.",
     "ENGINE_BUSY": "Another book is occupying the engine.",
     "GATE_OPEN": "There is a decision waiting to be taken first.",
     "NO_LANGUAGE": "The target language is missing.",

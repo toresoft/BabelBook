@@ -104,10 +104,10 @@ describe("Project", () => {
   });
 
   it.each([
-    ["waiting-terms", "approve-gate"],
-    ["waiting-code", "approve-exclusions"],
-  ] as const)("says why a book at %s would not go on", async (state, button) => {
-    const answer = bridge({ ...detail, state, actions: [] });
+    ["waiting-terms", "approve-gate", "TERMS_APPROVED"],
+    ["waiting-code", "approve-exclusions", "CODE_REVIEWED"],
+  ] as const)("says why a book at %s would not go on", async (state, button, action) => {
+    const answer = bridge({ ...detail, state, actions: [action] });
     const invoke = vi.fn(async (channel: string, payload?: unknown) => {
       if (channel === "run.approve") throw { code: "KEY_UNREADABLE", fault: "config" };
       return answer(channel, payload);

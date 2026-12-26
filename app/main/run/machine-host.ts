@@ -36,6 +36,9 @@ export const USER_EVENTS = [
   // COMPOSE is a person's: it re-runs the composition over translations that
   // already exist, and only an ending accepts it.
   "COMPOSE",
+  // REVISE too: it is what a person does by deciding a term differently in a
+  // book that was finished.
+  "REVISE",
 ] as const;
 
 export type UserEvent = (typeof USER_EVENTS)[number];

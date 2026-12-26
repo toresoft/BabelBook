@@ -243,7 +243,11 @@ export async function runProject(deps: RunProjectDeps): Promise<RunSummary> {
   // `TRANSLATED` transition on purpose — after it the machine is `composing`,
   // and a retranslation that stopped would have to be paused as composition.
   emit({ type: "phase", phase: "reconcile" });
-  await reconcile({
+  // Not in a revision. The book had its one round when it was first
+  // translated, and a second would spend past the units somebody agreed to —
+  // starting with the revised ones, because the registry still remembers the
+  // rendering the reader has just overruled.
+  if (config.revision !== true) await reconcile({
     store,
     cacheKey: config.cacheKey,
     units,

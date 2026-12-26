@@ -52,6 +52,13 @@ export interface RunConfig {
   concurrency: number;
   /** The model's context window in tokens, when known; it can only shrink chunks. */
   contextWindowTokens?: number | null;
+  /**
+   * True when a finished book is redoing the units a changed term touched.
+   *
+   * Somebody accepted a number of units, so the run asks for those and for
+   * nothing it might decide to redo on its own account.
+   */
+  revision?: boolean;
 }
 
 export interface RunSummary {

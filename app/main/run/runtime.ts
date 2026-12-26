@@ -20,6 +20,7 @@ import {
   modelContextOf, modelPricesOf, refuseCapability, structuredOf,
 } from "../providers/store.ts";
 import { reasoningOf } from "../projects/reasoning.ts";
+import { applyInvalidation } from "../terms/invalidate.ts";
 import type { Workspace } from "../workspace.ts";
 import type { ProjectEvent } from "../../../core/workflow/project.machine.ts";
 
@@ -436,8 +437,13 @@ export function makeRunRuntime(deps: RunRuntimeDeps): RunRuntime {
    * not be read threw in between, and the book stayed `running` with no engine
    * behind it: a screen saying "in corso" about work nobody was doing. Nothing
    * here writes, so a start that fails leaves the book exactly where it was.
+   *
+   * A revision keeps the key the book was translated under instead of asking
+   * what the key would be today. The two differ for any book finished before
+   * the prompt was last reworded, and under today's key such a book holds
+   * nothing: changing one term would translate it again from the first page.
    */
-  function prepare(projectId: string, row: ProjectRow): Prepared {
+  function prepare(projectId: string, row: ProjectRow, revision = false): Prepared {
     const settings = deps.settings();
     // The model's declared window, when there is one to read: it reaches the
     // planner, which can only use it to cut smaller — never to merge more.
@@ -465,7 +471,7 @@ export function makeRunRuntime(deps: RunRuntimeDeps): RunRuntime {
     // book a second time.
     const declared = configured?.provider_id != null && configured.model_id != null
       && structuredOf(db, configured.provider_id, configured.model_id);
-    const key = projectCacheKey(
+    const key = revision && row.cache_key !== null ? row.cache_key : projectCacheKey(
       db, projectId, backend.kind === "sdk" ? backend.spec : "fake", reasoning,
       backend.kind === "sdk" && declared ? "schema" : "text",
       // On until a user setting says otherwise: the registry is part of this
@@ -488,15 +494,33 @@ export function makeRunRuntime(deps: RunRuntimeDeps): RunRuntime {
       autoAcceptExclusions: row.auto_accept_exclusions === 1,
       concurrency: settings.concurrency,
       contextWindowTokens,
+      ...(revision ? { revision } : {}),
     };
 
     return { config, backend };
   }
 
+  /**
+   * Whether the run being picked up was revising a finished book.
+   *
+   * Read from the last run rather than from the project's state, which says
+   * only that something stopped. The insertion order decides: two runs can
+   * start within the same millisecond.
+   */
+  function revising(projectId: string): boolean {
+    const last = db.prepare(
+      "SELECT phase FROM run WHERE project_id = ? ORDER BY rowid DESC LIMIT 1",
+    ).get(projectId) as { phase: string } | undefined;
+    return last?.phase === "revise";
+  }
+
   function launch(projectId: string, row: ProjectRow, { config, backend }: Prepared): void {
     const runId = randomUUID();
-    db.prepare("INSERT INTO run (id, project_id, phase, started_at) VALUES (?,?,'translate',?)")
-      .run(runId, projectId, new Date().toISOString());
+    // What kind of run it is, because a revision that stops halfway has to be
+    // picked up as one: see `revising`.
+    db.prepare("INSERT INTO run (id, project_id, phase, started_at) VALUES (?,?,?,?)")
+      .run(runId, projectId, config.revision === true ? "revise" : "translate",
+        new Date().toISOString());
     // Best-effort, at the start rather than the end: the pruning of old
     // diaries must never be the thing a run waits on, and a run that is
     // starting is the only moment that knows how many came before.
@@ -566,9 +590,64 @@ export function makeRunRuntime(deps: RunRuntimeDeps): RunRuntime {
         throw new RunRefusedError(`RUN_STATE_${host.state.toUpperCase()}`);
       }
 
-      const prepared = prepare(projectId, row);
+      const prepared = prepare(projectId, row, event.type === "RESUME" && revising(projectId));
       if (!host.send(event)) throw new RunRefusedError("MACHINE_REFUSED");
       launch(projectId, row, prepared);
+    },
+
+    /**
+     * A decision that undoes translations, and the work of redoing them.
+     *
+     * One act, because the two halves apart are how a finished book lost its
+     * paragraphs: the rows were deleted, nothing was left that would write
+     * them again, and the next composition filled the gap with the original.
+     * So whatever can refuse is asked first, and a refusal finds the decision
+     * unmade and every translation where it was.
+     *
+     * A book that merely stopped is not set going by this. Its missing units
+     * are work like any other, and the resume already on offer will do them.
+     */
+    async revise<T>(projectId: string, unitIds: string[], decide: () => T): Promise<T> {
+      const row = project(projectId);
+      const { state, allows } = machineHost(projectId);
+      if (activeId === projectId || state === "running" || state === "composing") {
+        throw new RunRefusedError("ALREADY_RUNNING");
+      }
+      const drop = (): void => {
+        applyInvalidation(db, projectId, unitIds, row.cache_key ?? "");
+      };
+
+      if (!allows.includes("REVISE")) {
+        const decided = decide();
+        drop();
+        return decided;
+      }
+
+      if (!(await sourceMatches(row))) throw new RunRefusedError("SOURCE_CHANGED");
+      // After the wait, not before it: reading the file is long enough for
+      // another book to take the engine.
+      if (activeId !== null) throw new RunRefusedError("ENGINE_BUSY");
+      const prepared = prepare(projectId, row, true);
+
+      // Its own transaction, so it cannot sit inside the one below. If the
+      // rest failed the term would be saved and the translations intact, which
+      // is a book somebody can still read.
+      const decided = decide();
+      db.exec("SAVEPOINT babelbook_revise");
+      try {
+        if (!machineHost(projectId).send({ type: "REVISE" })) {
+          throw new RunRefusedError("MACHINE_REFUSED");
+        }
+        drop();
+        launch(projectId, row, prepared);
+        db.exec("RELEASE SAVEPOINT babelbook_revise");
+      } catch (error) {
+        db.exec("ROLLBACK TO SAVEPOINT babelbook_revise");
+        db.exec("RELEASE SAVEPOINT babelbook_revise");
+        release();
+        throw error;
+      }
+      return decided;
     },
 
     /**
@@ -641,6 +720,8 @@ export interface RunRuntime {
   onMessage(listener: (message: EngineMessage) => void): () => void;
   start(projectId: string): Promise<void>;
   recompose(projectId: string): Promise<void>;
+  /** Applies `decide`, drops the named translations, and has them done again. */
+  revise<T>(projectId: string, unitIds: string[], decide: () => T): Promise<T>;
   pause(projectId: string): Promise<void>;
   approve(projectId: string, gate: "terms" | "code"): Promise<void>;
   /** Pauses what runs, kills the engine, and answers when both are done. */

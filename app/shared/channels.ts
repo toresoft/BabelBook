@@ -114,6 +114,12 @@ export interface Invocations {
         id: string; approval: "approved" | "rejected";
         target?: string | null; rule?: TermRule; note?: string | null;
       }>;
+      /**
+       * The units whose translations these decisions undo, as the preview
+       * named them. They travel with the decision because they are one act: a
+       * channel that only deleted them left finished books with holes in them.
+       */
+      retranslate?: string[];
     };
     res: { approved: number; rejected: number };
   };
@@ -129,7 +135,6 @@ export interface Invocations {
     req: { projectId: string; termIds: string[] };
     res: InvalidationPreview;
   };
-  "terms.invalidate": { req: { projectId: string; unitIds: string[] }; res: { removed: number } };
   "exclusions.list": { req: { projectId: string }; res: ExclusionGroup[] };
   "exclusions.force": {
     req: { projectId: string; changes: Array<{ unitId: string; state: "translate" | "code" }> };
@@ -225,7 +230,7 @@ export const INVOCATIONS = [
   "project.export", "project.get", "project.download", "units.list",
   "run.start", "run.pause", "run.approve", "run.events", "run.diagnostics",
   "terms.list", "terms.decide", "terms.add", "terms.promote",
-  "terms.previewInvalidation", "terms.invalidate",
+  "terms.previewInvalidation",
   "exclusions.list", "exclusions.force", "exclusions.clear",
   "glossaries.list", "glossary.save", "glossary.delete",
   "glossary.import", "glossary.export", "glossary.attach",

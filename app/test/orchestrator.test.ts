@@ -639,6 +639,33 @@ describe("the reconciliation pass", () => {
     expect(backend.prompts.filter((prompt) => prompt.includes("[u:c1.xhtml#1]")))
       .toHaveLength(2);
   });
+
+  /**
+   * A revision was accepted for a number of units, and this pass already ran
+   * when the book was first translated. Walking it again would retranslate
+   * whatever still disagrees — and with it the very units just revised, since
+   * the registry remembers the rendering the reader has now overruled.
+   */
+  it("retranslates nothing of its own while a finished book is being revised", async () => {
+    const store = new FakeStore([unit(1)]);
+    await store.putObserved("k1", {
+      source: "Sentence", target: "Pegno", unitId: "c1.xhtml#1", occurrences: 2,
+    });
+    const backend = scriptedBackend();
+    const { seen, emit } = collect();
+
+    await runProject({
+      store,
+      backend,
+      config: config({ autoAcceptTerms: true, autoAcceptExclusions: true, revision: true }),
+      emit,
+      signal: new AbortController().signal,
+    });
+
+    expect(seen).toContainEqual({ type: "phase", phase: "reconcile" });
+    expect(backend.prompts.filter((prompt) => prompt.includes("[u:c1.xhtml#1]")))
+      .toHaveLength(1);
+  });
 });
 
 describe("a run whose provider stumbles", () => {

@@ -87,7 +87,8 @@
 
       <div class="project__panel">
         @switch (tab()) {
-          @case ("terms") { <bb-terms [projectId]="found.id" (refused)="refused($event)" /> }
+          @case ("terms") { <bb-terms [projectId]="found.id" [gate]="found.actions.includes('TERMS_APPROVED')"
+                                       (refused)="refused($event)" /> }
           @case ("exclusions") { <bb-exclusions [projectId]="found.id" (refused)="refused($event)" /> }
           @case ("units") { <bb-units [projectId]="found.id" /> }
           @case ("report") { <bb-report [projectId]="found.id" /> }

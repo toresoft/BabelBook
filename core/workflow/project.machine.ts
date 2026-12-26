@@ -47,6 +47,7 @@ export type ProjectEvent =
   | { type: "TERMS_READY" } | { type: "TERMS_APPROVED" }
   | { type: "CODE_INDEXED" } | { type: "CODE_REVIEWED" }
   | { type: "TRANSLATED" } | { type: "COMPOSED" } | { type: "COMPOSE" }
+  | { type: "REVISE" }
   // The reason travels with the event and is written by the host into
   // `project_state.info`, beside the one a `FAIL` already writes. It stays out
   // of the context deliberately: the machine says what is lawful, not what
@@ -223,9 +224,31 @@ export const projectMachine = setup({
      * them and of the composer, and a composer is code that changes. Composing
      * again asks no model anything, so an ending is not a sentence: it is the
      * last verdict, and a verdict can be asked for again.
+     *
+     * `REVISE` is for the case where the translations are what changed: a term
+     * decided differently leaves its units to be done again, and composing
+     * over the gap writes those paragraphs in the original language. It is not
+     * `RESUME` because there is nothing to resume — no button should offer to
+     * pick up a finished book — and it takes both gates as passed, which a
+     * finished book is proof of: asking for the terms again would let the
+     * extraction overwrite the decision that reopened it.
      */
-    done: { on: { COMPOSE: "composing" } },
-    incomplete: { on: { COMPOSE: "composing" } },
+    done: {
+      on: {
+        COMPOSE: "composing",
+        REVISE: {
+          target: "running", guard: "sourceMatches", actions: ["approveTerms", "reviewExclusions"],
+        },
+      },
+    },
+    incomplete: {
+      on: {
+        COMPOSE: "composing",
+        REVISE: {
+          target: "running", guard: "sourceMatches", actions: ["approveTerms", "reviewExclusions"],
+        },
+      },
+    },
 
     /**
      * The one ending that is also an interruption, so it offers both retries.

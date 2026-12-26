@@ -117,7 +117,97 @@ describe("Terms", () => {
     // The count is on screen, and nothing has been committed yet.
     expect(fixture.nativeElement.textContent as string).toContain("2");
     expect(calls(invoke, "terms.decide")).toHaveLength(0);
-    expect(calls(invoke, "terms.invalidate")).toHaveLength(0);
+  });
+
+  /** A finished book with one approved term already restaged, and its warning up. */
+  async function restaged(answers: Partial<Record<string, unknown>> = {}, refuse?: unknown) {
+    const answer = bridge({
+      "terms.list": terms.map((term) => ({ ...term, approval: "approved" as const })),
+      "terms.previewInvalidation": {
+        units: ["c1.xhtml#1", "c1.xhtml#3"], cost: { tokensIn: 100, tokensOut: 50 },
+      },
+      ...answers,
+    });
+    const invoke = vi.fn(async (channel: string, payload?: unknown) => {
+      if (channel === "terms.decide" && refuse !== undefined) throw refuse;
+      return answer(channel, payload);
+    });
+    const { fixture } = mount(invoke as unknown as ReturnType<typeof bridge>);
+    await fixture.whenStable();
+    await fixture.componentInstance.edit("t1", { target: "Forravalle", rule: "must" });
+    fixture.detectChanges();
+    const press = async (testid: string): Promise<void> => {
+      (fixture.nativeElement as HTMLElement)
+        .querySelector<HTMLButtonElement>(`[data-testid=${testid}]`)!.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    return { fixture, invoke: invoke as unknown as ReturnType<typeof bridge>, press };
+  }
+
+  /**
+   * Production break: the term was saved by one call and its translations
+   * deleted by another, so a book could keep the first and lose the second.
+   */
+  it("sends the decision and the units it undoes in one call", async () => {
+    const { invoke, press } = await restaged();
+
+    await press("confirm-invalidation");
+
+    expect(calls(invoke, "terms.decide")).toHaveLength(1);
+    expect(calls(invoke, "terms.decide")[0]![1]).toMatchObject({
+      projectId: "p1",
+      decisions: [{ id: "t1", target: "Forravalle", rule: "must" }],
+      retranslate: ["c1.xhtml#1", "c1.xhtml#3"],
+    });
+  });
+
+  it("keeps the edit and the warning when the change is refused, and says why", async () => {
+    const refusal = { code: "ENGINE_BUSY", fault: "config" };
+    const { fixture, press } = await restaged({}, refusal);
+    const told: unknown[] = [];
+    fixture.componentInstance.refused.subscribe((error) => told.push(error));
+
+    await press("confirm-invalidation");
+
+    expect(told.at(-1)).toEqual(refusal);
+    expect(fixture.componentInstance.edits()).toHaveProperty("t1");
+    expect(fixture.nativeElement.querySelector("[data-testid=invalidation]")).not.toBeNull();
+  });
+
+  /** The last edit used to answer for all of them: the first term's units kept the old word. */
+  it("counts every term changed, not only the last one touched", async () => {
+    const { fixture, invoke } = await restaged();
+
+    await fixture.componentInstance.edit("t2", { target: "gnomo" });
+
+    expect(calls(invoke, "terms.previewInvalidation").at(-1)![1])
+      .toMatchObject({ termIds: ["t1", "t2"] });
+  });
+
+  /** Approving the pending ones is another decision, and undoes nothing. */
+  it("does not redo translations on the back of approving what was pending", async () => {
+    const { fixture, invoke } = await restaged({
+      "terms.list": [{ ...terms[0]!, approval: "approved" }, terms[1]!],
+    });
+
+    await fixture.componentInstance.approveAll();
+
+    expect(calls(invoke, "terms.decide")[0]![1]).not.toHaveProperty("retranslate");
+    expect(fixture.componentInstance.edits()).toHaveProperty("t1");
+  });
+
+  it("offers to go on only where there is a gate to go through", async () => {
+    const { fixture } = mount();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const button = (): Element | null =>
+      fixture.nativeElement.querySelector("[data-testid=approve-gate]");
+    expect(button()).toBeNull();
+
+    fixture.componentRef.setInput("gate", true);
+    fixture.detectChanges();
+    expect(button()).not.toBeNull();
   });
 
   it("does not ask about invalidation for a term nothing was translated under", async () => {
