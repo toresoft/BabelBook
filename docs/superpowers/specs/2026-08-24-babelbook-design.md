@@ -330,7 +330,10 @@ fine il progetto è `ready`.
    intere, con plurali e maiuscole, mai come sequenze di lettere.
 9. **Creazione EPUB** — costruzione dello scheletro, riempimento, riscrittura
    del solo `dc:language` e di `dcterms:modified`, rimozione degli overlay se
-   il libro ne ha, scrittura dello zip. Poi il
+   il libro ne ha, scrittura dello zip. Apostrofi e virgolette prendono la
+   forma che la traduzione usa di più, senza chiedere nulla al modello; in
+   tabella il testo resta com'è arrivato, e il Report dice quanti paragrafi ha
+   toccato. Poi il
    gate: invarianti strutturali sempre, EPUBCheck se il jar è presente. Se non
    c'è, la UI dice "non eseguito", mai "passato".
 

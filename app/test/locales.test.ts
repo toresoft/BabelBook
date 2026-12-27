@@ -126,6 +126,7 @@ const REASONS = [
 const LOG_CODES = [
   "provider-retry", "provider-recovered", "provider-slow",
   "run-paused", "chunk-failed", "unit-fell-back", "shape-refused", "html-media-type",
+  "typography-unified",
 ];
 
 import italiano from "../locales/it.json" with { type: "json" };

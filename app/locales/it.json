@@ -564,6 +564,7 @@
     "term-observed": "Una resa che la corsa ha scelto per un nome ricorrente, registrata perché il resto del libro possa accordarsi.",
     "term-unsettled": "Due parti del libro hanno reso lo stesso nome in modo diverso; la decisione resta a una persona.",
     "reconciling": "Si ritraducono le unità in disaccordo con le rese che la corsa aveva stabilizzato.",
+    "typography-unified": "Paragrafi con apostrofi e virgolette portati alla forma usata nel resto del libro.",
     "unsupported-format": "Questo è un {{format}}: babelBook tratta solo EPUB.",
     "PROVIDER_UNREACHABLE": "Non si è riusciti a raggiungere il provider.",
     "PROVIDER_TIMEOUT": "Il provider non ha risposto in tempo.",

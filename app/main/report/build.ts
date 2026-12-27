@@ -114,6 +114,17 @@ function composeResult(db: DatabaseSync, projectId: string): ComposeResult | nul
 }
 
 /**
+ * What the composer changed on its way into the file, which no run event says:
+ * it happens again at every composition, with or without a run around it.
+ */
+function evened(compose: ComposeResult | null): ReportLine[] {
+  // A book composed by an earlier version has no such count.
+  const units = compose?.typography?.units ?? 0;
+  return units === 0 ? []
+    : [{ code: "typography-unified", severity: "info", count: units, samples: [] }];
+}
+
+/**
  * How well the terminology was honoured, measured on what was actually stored.
  *
  * Null when there are no active terms: "no terms" and "every term was
@@ -282,7 +293,7 @@ export function buildReport(db: DatabaseSync, projectId: string, runId: string):
     units: { total, translated, fellBack, identical, notTranslated },
     identicalWarning: translated > 0 && identical / translated > IDENTICAL_WARNING,
     degradations,
-    declarations: lines(db, runId, false),
+    declarations: [...lines(db, runId, false), ...evened(compose)],
     invariants: compose?.invariants ?? [],
     epubcheck: {
       ran: compose?.epubcheck.ran ?? false,

@@ -79,6 +79,25 @@ describe("mentions", () => {
   });
 });
 
+/**
+ * The mark is the typesetter's, not the word's: a term approved as it was read
+ * in one chapter has to be found in the next, which was typed the other way.
+ */
+describe("an apostrophe", () => {
+  it.each([
+    ["Hell's Gate", "They reached Hell’s Gate."],
+    ["Hell’s Gate", "They reached Hell's Gate."],
+  ])("is the same however it is drawn: %s", (term, text) => {
+    expect(mentions(text, term)).toBe(true);
+    expect(countMentions(text, term)).toBe(1);
+  });
+
+  it("does not make a translation look as if it had dropped its rendering", () => {
+    expect(renders("Raggiunsero la Porta dell’Inferno.", "Porta dell'Inferno")).toBe(true);
+    expect(renders("Raggiunsero la Porta dell'Inferno.", "Porta dell’Inferno")).toBe(true);
+  });
+});
+
 describe("countMentions", () => {
   it("counts every place, whatever its form", () => {
     expect(countMentions("Creek by creek, the creeks met. No creekside.", "creek")).toBe(3);

@@ -564,6 +564,7 @@
     "term-observed": "A rendering the run chose for a recurring name, recorded so the rest of the book can agree with it.",
     "term-unsettled": "Two parts of the book rendered the same name differently; the question is left to a person.",
     "reconciling": "Re-translating the units that disagreed with the renderings the run had settled on.",
+    "typography-unified": "Paragraphs whose apostrophes and quotation marks were made the same as in the rest of the book.",
     "unsupported-format": "This is a {{format}}: babelBook only handles EPUB.",
     "PROVIDER_UNREACHABLE": "The provider could not be reached.",
     "PROVIDER_TIMEOUT": "The provider did not answer in time.",

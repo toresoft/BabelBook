@@ -8,6 +8,7 @@ import {
   type EpubcheckResult, type InvariantResult, type TranslationUnit, type ZipEntry,
 } from "../../core/epub/index.ts";
 import type { ProjectStore } from "../../core/ports.ts";
+import { conventionOf, unify } from "../../core/translate/typography.ts";
 import { classifySystemError } from "./failure.ts";
 import type { Workspace } from "./workspace.ts";
 
@@ -16,6 +17,8 @@ export interface ComposeResult {
   invariants: InvariantResult[];
   epubcheck: EpubcheckResult;
   overlaysRemoved: { overlays: number; audio: number };
+  /** Paragraphs whose apostrophes and quotes were made those of the rest of the book. */
+  typography: { units: number };
   status: "complete" | "incomplete" | "failed";
 }
 
@@ -68,13 +71,28 @@ export async function composeEpub(input: ComposeInput): Promise<ComposeResult> {
     byDoc.set(unit.doc, held);
   }
 
+  // Which marks the book is typeset in is a fact of the whole book, and no
+  // chunk ever saw it. Only what was really translated is counted and touched:
+  // a paragraph that stayed in the original is the author's, marks included.
+  const retouched = units.flatMap((unit) => {
+    const held = translations.get(unit.id);
+    return unit.state === "translate" && held?.outcome === "translated"
+      ? [{ id: unit.id, source: unit.source, text: held.text }] : [];
+  });
+  const convention = conventionOf(retouched, targetLanguage);
+  const evened = new Map<string, string>();
+  for (const { id, text } of retouched) {
+    const even = unify(text, convention, targetLanguage);
+    if (even !== text) evened.set(id, even);
+  }
+
   // An attribute unit's translation patches the open tag of its owner's
   // placeholder; `render` applies only the patches its placeholders name.
   const translatedAttrs = new Map<string, string>();
   for (const unit of units) {
     if (unit.owner === undefined) continue;
     const held = translations.get(unit.id);
-    if (held !== undefined) translatedAttrs.set(unit.id, held.text);
+    if (held !== undefined) translatedAttrs.set(unit.id, evened.get(unit.id) ?? held.text);
   }
 
   const skippedDocs: Array<{ path: string; reason: string }> = [];
@@ -115,7 +133,7 @@ export async function composeEpub(input: ComposeInput): Promise<ComposeResult> {
         if (unit.state === "uncomposable") continue;
         const held = translations.get(unit.id);
         if (held === undefined) continue;
-        const markup = render(unit, held.text, translatedAttrs);
+        const markup = render(unit, evened.get(unit.id) ?? held.text, translatedAttrs);
         // The engine refuses an empty answer at validation level 3; the
         // composer is the last checkpoint, and refuses it again. A paragraph
         // that vanishes is not a translation that went wrong, it is a book
@@ -191,5 +209,7 @@ export async function composeEpub(input: ComposeInput): Promise<ComposeResult> {
     if (missing > 0 || fellBack > 0 || untouched > 0) status = "incomplete";
   }
 
-  return { outputPath, invariants, epubcheck, overlaysRemoved, status };
+  return {
+    outputPath, invariants, epubcheck, overlaysRemoved, typography: { units: evened.size }, status,
+  };
 }

@@ -139,6 +139,64 @@ describe("composeEpub", () => {
       .toContain("<p>Tradotto</p><p>If <![CDATA[a < b]]> then</p>");
   });
 
+  /**
+   * Every chunk decides for itself whether to write `l'acqua` or `l’acqua`,
+   * and on sixteen real translations every single book came out with both.
+   */
+  it("writes the whole book with the author's apostrophes and quotes, and says how many paragraphs that took", async () => {
+    const { workspace, store, units } = await prepared({
+      documents: [{
+        path: "OEBPS/c1.xhtml",
+        xhtml: `<p>The water’s “cold”.</p><p>The island’s far.</p><p>Look: <img src="i.png" alt="the author’s house"/></p>`,
+      }],
+      language: "en",
+    });
+    const answers: Record<string, string> = {
+      "The water’s “cold”.": `L'acqua è "fredda".`,
+      "The island’s far.": "L’isola è lontana.",
+      "the author’s house": "la casa dell'autore",
+    };
+    for (const unit of units) {
+      await store.putTranslation({
+        unitId: unit.id, text: answers[unit.source] ?? unit.source.replace("Look", "Guarda"),
+        cacheKey: "k1", attempts: 1, outcome: "translated",
+      });
+    }
+
+    const result = await composeEpub({
+      workspace, store, cacheKey: "k1", targetLanguage: "it", title: "Book",
+    });
+
+    const out = (await readEpub(await readFile(result.outputPath))).get("OEBPS/c1.xhtml")!.toString("utf8");
+    expect(out).toContain("<p>L’acqua è “fredda”.</p><p>L’isola è lontana.</p>");
+    expect(out).toContain(`alt="la casa dell’autore"`);
+    expect(result.typography).toEqual({ units: 2 });
+    expect(result.invariants.filter((i) => !i.ok && !i.skipped)).toEqual([]);
+    // What the model answered stays what it answered.
+    expect((await store.translations("k1")).get(units[0]!.id)!.text).toBe(`L'acqua è "fredda".`);
+  });
+
+  it("does not retouch a paragraph that stayed in the original", async () => {
+    const { workspace, store, units } = await prepared({
+      documents: [{ path: "OEBPS/c1.xhtml", xhtml: "<p>It’s one.</p><p>It’s two.</p><p>It's three.</p>" }],
+      language: "en",
+    });
+    await store.putTranslation({
+      unitId: units[0]!.id, text: "È l’uno.", cacheKey: "k1", attempts: 1, outcome: "translated",
+    });
+    await store.putTranslation({
+      unitId: units[2]!.id, text: "It's three.", cacheKey: "k1", attempts: 3, outcome: "fell-back",
+    });
+
+    const result = await composeEpub({
+      workspace, store, cacheKey: "k1", targetLanguage: "it", title: "Book",
+    });
+
+    const out = (await readEpub(await readFile(result.outputPath))).get("OEBPS/c1.xhtml")!.toString("utf8");
+    expect(out).toContain("<p>È l’uno.</p><p>It’s two.</p><p>It's three.</p>");
+    expect(result.typography).toEqual({ units: 0 });
+  });
+
   it("says epubcheck did not run when the jar is absent, and never calls that a pass", async () => {
     const { workspace, store } = await prepared(prose);
     process.env.EPUBCHECK_JAR = "/nope/missing.jar";

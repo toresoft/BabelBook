@@ -42,8 +42,10 @@ function endings(term: string): string {
   return String.raw`\p{L}{0,2}`;
 }
 
+/** An apostrophe is the typesetter's: straight or curly, the word is the same. */
 const escaped = (text: string): string =>
-  text.split(/\s+/).map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)).join(String.raw`\s+`);
+  text.split(/\s+/).map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)
+    .replace(/['’]/g, "['’]")).join(String.raw`\s+`);
 
 function patternOf(term: string): RegExp | null {
   const written = term.trim();
@@ -95,9 +97,11 @@ export function countMentions(text: string, term: string): number {
  *
  * Coarser on purpose: a rendering is inflected by the sentence it lands in,
  * and what is asked of the answer is that the word be there. Only the
- * capital is forgiven, because the start of a sentence is not a deviation —
- * and a unit called deviant is a unit paid for twice.
+ * capital and the drawing of an apostrophe are forgiven, because neither the
+ * start of a sentence nor a typeface is a deviation — and a unit called
+ * deviant is a unit paid for twice.
  */
 export function renders(translation: string, rendering: string): boolean {
-  return translation.toLowerCase().includes(rendering.toLowerCase());
+  const plain = (text: string): string => text.toLowerCase().replace(/’/g, "'");
+  return plain(translation).includes(plain(rendering));
 }

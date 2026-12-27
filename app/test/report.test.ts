@@ -150,6 +150,21 @@ describe("buildReport", () => {
     expect(report.overlaysRemoved).toEqual({ overlays: 2, audio: 3 });
   });
 
+  it("declares how many paragraphs had their apostrophes and quotes made even", () => {
+    const composed = { status: "complete", invariants: [], epubcheck: { ran: false, messages: [] } };
+    const report = buildReport(seeded({ compose: { ...composed, typography: { units: 397 } } }), PROJECT, RUN);
+    expect(report.declarations).toEqual([
+      { code: "typography-unified", severity: "info", count: 397, samples: [] },
+    ]);
+    // Declared, not held against the book.
+    expect(report.status).toBe("complete");
+
+    // A book composed before this existed says nothing about it.
+    expect(buildReport(seeded({ compose: composed }), PROJECT, RUN).declarations).toEqual([]);
+    expect(buildReport(seeded({ compose: { ...composed, typography: { units: 0 } } }), PROJECT, RUN).declarations)
+      .toEqual([]);
+  });
+
   it("says the composition never ran instead of inventing a verdict", () => {
     const report = buildReport(seeded(), "p1", "r1");
 
