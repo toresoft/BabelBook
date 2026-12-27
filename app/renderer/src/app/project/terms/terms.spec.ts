@@ -221,6 +221,50 @@ describe("Terms", () => {
     expect(calls(invoke, "terms.previewInvalidation")).toHaveLength(0);
   });
 
+  /** The approve button of a term already approved, pressed from its panel. */
+  async function approvedAgain(gate = false) {
+    const invoke = bridge({
+      "terms.list": terms.map((term) => ({ ...term, approval: "approved" as const })),
+      "terms.previewInvalidation": { units: ["c1.xhtml#1", "c1.xhtml#3"], cost: null },
+    });
+    const { fixture } = mount(invoke);
+    fixture.componentRef.setInput("gate", gate);
+    const press = async (testid: string): Promise<void> => {
+      (fixture.nativeElement as HTMLElement)
+        .querySelector<HTMLButtonElement>(`[data-testid=${testid}]`)!.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await press("edit-t2");
+    await press("detail-approve-t2");
+    return { fixture, invoke, press };
+  }
+
+  /**
+   * Production break: half a book did not follow a changed term. Approving it
+   * again and saving was the way to insist, and it was taken in silence: no
+   * paragraph was redone and nothing said so.
+   */
+  it("offers to redo the paragraphs of a term approved a second time", async () => {
+    const { invoke, press } = await approvedAgain();
+
+    await press("confirm-invalidation");
+
+    expect(calls(invoke, "terms.decide")[0]![1]).toMatchObject({
+      decisions: [{ id: "t2", approval: "approved" }],
+      retranslate: ["c1.xhtml#1", "c1.xhtml#3"],
+    });
+  });
+
+  it("does not offer it at the gate, where nothing has been translated yet", async () => {
+    const { fixture, invoke } = await approvedAgain(true);
+
+    expect(calls(invoke, "terms.previewInvalidation")).toHaveLength(0);
+    expect(fixture.nativeElement.querySelector("[data-testid=invalidation]")).toBeNull();
+  });
+
   it("unblocks the machine only after the decisions are stored", async () => {
     const { fixture, invoke } = mount();
     await fixture.whenStable();

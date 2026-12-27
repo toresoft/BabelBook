@@ -42,14 +42,24 @@ const SELECT_TERMS = `
    ORDER BY t.approval_state = 'pending' DESC, t.source
 `;
 
+/** A term as the extraction proposed it, before anybody decided about it. */
+interface Proposal {
+  source: string;
+  target?: string | null;
+  rule: TermRule;
+  note?: string | null;
+  context?: string;
+}
+
 /**
- * The sentence each extracted term came from.
+ * What the extraction proposed, term by term.
  *
- * It lives in the candidate report rather than on the term, because it belongs
- * to the extraction that proposed it: a term the user typed by hand never had
- * a sentence, and inventing a column for it would fill with nulls.
+ * The report is where the sentence of a term lives, because it belongs to the
+ * extraction: a term the user typed by hand never had one, and inventing a
+ * column for it would fill with nulls. It is also the only place that still
+ * knows which rendering a note was written about.
  */
-function contexts(db: DatabaseSync, projectId: string): Map<string, string> {
+function proposals(db: DatabaseSync, projectId: string): Map<string, Proposal> {
   const row = db.prepare(`
     SELECT result_json FROM project_phase_result
      WHERE project_id = ? AND phase = 'candidates'
@@ -58,15 +68,18 @@ function contexts(db: DatabaseSync, projectId: string): Map<string, string> {
   if (row === undefined) return new Map();
 
   try {
-    const report = JSON.parse(row.result_json) as {
-      candidates?: Array<{ source: string; context?: string }>;
-    };
-    return new Map((report.candidates ?? [])
-      .filter((candidate) => candidate.context !== undefined)
-      .map((candidate) => [candidate.source, candidate.context!]));
+    const report = JSON.parse(row.result_json) as { candidates?: Proposal[] };
+    return new Map((report.candidates ?? []).map((candidate) => [candidate.source, candidate]));
   } catch {
     return new Map();
   }
+}
+
+type Rendering = { target?: string | null; rule: TermRule };
+
+/** The screen writes an empty rendering where the table and the report hold none. */
+function sameRendering(one: Rendering, other: Rendering): boolean {
+  return (one.target ?? "") === (other.target ?? "") && one.rule === other.rule;
 }
 
 function toTerm(row: Row, occurrences: number, context: string | null): TermRow {
@@ -96,13 +109,13 @@ function toTerm(row: Row, occurrences: number, context: string | null): TermRow 
  * authorises touches 2 units is lying about what is being approved.
  */
 export function listTerms(db: DatabaseSync, projectId: string): TermRow[] {
-  const context = contexts(db, projectId);
+  const proposed = proposals(db, projectId);
   const texts = (db.prepare("SELECT source_text AS text FROM unit WHERE project_id = ?")
     .all(projectId) as unknown as Array<{ text: string }>).map((unit) => unit.text);
   return (db.prepare(SELECT_TERMS).all(projectId) as unknown as Row[]).map((row) => toTerm(
     row,
     texts.filter((text) => mentions(text, row.source)).length,
-    context.get(row.source) ?? null,
+    proposed.get(row.source)?.context ?? null,
   ));
 }
 
@@ -146,6 +159,7 @@ export function decideTerms(
   db: DatabaseSync, projectId: string, decisions: TermDecision[],
 ): { approved: number; rejected: number } {
   const counts = { approved: 0, rejected: 0 };
+  const proposed = proposals(db, projectId);
 
   db.exec("BEGIN");
   try {
@@ -161,8 +175,13 @@ export function decideTerms(
       // The note is about the rendering it came with, and it is sent beside it.
       // Kept after a change it orders the opposite: "render as belva — keep as
       // Beast". The screen does not show it, so nobody could have taken it out.
-      const same = (target ?? "") === (current.target ?? "") && rule === current.rule;
-      const note = decision.note === undefined ? (same ? current.note : null) : decision.note;
+      // A book changed before this was so has it still, and there the term says
+      // nothing changed: only the proposal tells whose rendering it is about.
+      const proposal = proposed.get(current.source);
+      const outlived = proposal !== undefined && proposal.note === current.note
+        && !sameRendering(proposal, { target, rule });
+      const kept = sameRendering(current, { target, rule }) && !outlived ? current.note : null;
+      const note = decision.note === undefined ? kept : decision.note;
 
       db.prepare("UPDATE term SET approval_state = ?, target = ?, rule = ?, note = ? WHERE id = ?")
         .run(decision.approval, target, rule, note, decision.id);

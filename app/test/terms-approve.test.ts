@@ -155,6 +155,39 @@ describe("terms", () => {
 
       expect(note(db)).toBe("the valley");
     });
+
+    /**
+     * A book changed before the note learnt to go still carries it, and
+     * approving the term again was the obvious way to insist: it changed
+     * nothing, and the next request went out with the same two orders.
+     */
+    describe("and is still there when the term is approved again", () => {
+      const again = (term: { target: string | null; rule: string; note?: string }) => {
+        const db = noted();
+        db.prepare(`
+          INSERT INTO project_phase_result (project_id, phase, cache_key, result_json, created_at)
+          VALUES ('p1', 'candidates', 'k1', ?, '2026-08-24')
+        `).run(JSON.stringify({
+          candidates: [{ source: "Rivendell", rule: "dnt", note: "nickname of the plane; keep as Rivendell" }],
+        }));
+        db.prepare("UPDATE term SET approval_state = 'approved', target = ?, rule = ?, note = ? WHERE id = 't1'")
+          .run(term.target, term.rule, term.note ?? "nickname of the plane; keep as Rivendell");
+        decideTerms(db, "p1", [{ id: "t1", approval: "approved" }]);
+        return note(db);
+      };
+
+      it("goes, because it was written about another rendering", () => {
+        expect(again({ target: "Gran Burrone", rule: "must" })).toBeNull();
+      });
+
+      it("stays while the term is rendered as it was proposed", () => {
+        expect(again({ target: "", rule: "dnt" })).toBe("nickname of the plane; keep as Rivendell");
+      });
+
+      it("stays when somebody else wrote it", () => {
+        expect(again({ target: "Gran Burrone", rule: "must", note: "the valley" })).toBe("the valley");
+      });
+    });
   });
 
   /**

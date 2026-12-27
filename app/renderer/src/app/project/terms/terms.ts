@@ -152,12 +152,25 @@ export class Terms implements OnDestroy {
     this.edits.update((all) => ({ ...all, [id]: { ...all[id], ...edit } }));
   }
 
-  decide(id: string, approval: "approved" | "rejected"): void {
+  /**
+   * Approving what is approved already is how somebody insists on a term the
+   * book did not follow, so it asks what an edit asks. Taken in silence, it
+   * looked like an order and redid nothing. At the gate there is nothing to
+   * redo yet, whatever a term's state.
+   */
+  async decide(id: string, approval: "approved" | "rejected"): Promise<void> {
     this.stage(id, { approval });
+    if (approval === "approved" && !this.gate()) await this.#preview(id);
+  }
+
+  /** Changes a rendering, and asks what that would undo. */
+  async edit(id: string, patch: { target?: string | null; rule?: TermRule }): Promise<void> {
+    this.stage(id, patch);
+    await this.#preview(id);
   }
 
   /**
-   * Changes a rendering, and asks what that would undo.
+   * What saving would redo, if this term is one of those it would redo for.
    *
    * Only for a term that was already approved: an edit to something still
    * pending cannot invalidate anything, because nothing was translated under
@@ -167,9 +180,7 @@ export class Terms implements OnDestroy {
    * applies them all: asking about the last alone announced its units and left
    * the others' translations carrying the old word.
    */
-  async edit(id: string, patch: { target?: string | null; rule?: TermRule }): Promise<void> {
-    this.stage(id, patch);
-
+  async #preview(id: string): Promise<void> {
     const staged = this.edits();
     const termIds = this.terms()
       .filter((row) => row.approval === "approved" && row.id in staged)
