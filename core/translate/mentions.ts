@@ -93,15 +93,44 @@ export function countMentions(text: string, term: string): number {
 }
 
 /**
+ * What number does to a common noun, in the languages books are put into: the
+ * last vowel becomes another, or something is added after it. Not any ending:
+ * `porta` is not `porto` in the plural.
+ */
+function inflected(word: string): string {
+  const [whole] = escaped(word).split(/\s+/);
+  if (word.length < 4 || !/^\p{L}+$/u.test(word)) return whole!;
+  const stem = word.replace(/[aeiouàèéìòù]{1,2}$/u, "");
+  return stem.length < 2 || stem === word
+    ? `${whole}(?:e?[snrm]|e|es|x)?`
+    : `(?:${whole}(?:s|x|n|r)?|${stem}h?[ie])`;
+}
+
+const inflections = new Map<string, RegExp>();
+
+function inflectionOf(rendering: string): RegExp {
+  let pattern = inflections.get(rendering);
+  if (pattern === undefined) {
+    const words = rendering.trim().split(/\s+/).map(inflected).join(String.raw`\s+`);
+    pattern = new RegExp(`(?<!${LETTER})${words}(?!${LETTER})`, "iu");
+    inflections.set(rendering, pattern);
+  }
+  return pattern;
+}
+
+/**
  * Whether a translation carries the rendering it was given.
  *
  * Coarser on purpose: a rendering is inflected by the sentence it lands in,
- * and what is asked of the answer is that the word be there. Only the
- * capital and the drawing of an apostrophe are forgiven, because neither the
- * start of a sentence nor a typeface is a deviation — and a unit called
- * deviant is a unit paid for twice.
+ * and what is asked of the answer is that the word be there. The capital and
+ * the drawing of an apostrophe are forgiven, because neither the start of a
+ * sentence nor a typeface is a deviation — and a unit called deviant is a unit
+ * paid for twice. So is the plural of a rendering in small letters, which is a
+ * common noun; a name is itself or it is not.
  */
 export function renders(translation: string, rendering: string): boolean {
   const plain = (text: string): string => text.toLowerCase().replace(/’/g, "'");
-  return plain(translation).includes(plain(rendering));
+  if (plain(translation).includes(plain(rendering))) return true;
+  return rendering.trim() !== "" && rendering === rendering.toLowerCase()
+    && inflectionOf(rendering).test(translation);
 }

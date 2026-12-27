@@ -66,7 +66,7 @@ function plannedFailures(): FailurePlan | null {
 interface Response {
   text: string;
   ids: string[];
-  kind: "units" | "verdicts" | "terms" | "style" | "sample";
+  kind: "units" | "verdicts" | "terms" | "style" | "splits" | "sample";
 }
 
 function translationAnswer(lines: string[], headerAt: number): Response {
@@ -190,6 +190,13 @@ function styleAnswer(lines: string[], formAt: number): Response {
   };
 }
 
+/** One thing each, called what it is called most: the rendering listed first. */
+function splitsAnswer(prompt: string): Response {
+  const settled = [...prompt.matchAll(/^WORD (.+)\n- (.+?) \(\d+\):/gm)]
+    .map(([, word, rendering]) => `[${word}] one=${rendering}`);
+  return { text: [`SPLITS ${settled.length}`, ...settled, "END"].join("\n"), ids: [], kind: "splits" };
+}
+
 function respond(prompt: string): Response {
   const lines = prompt.split(/\r?\n/);
 
@@ -203,6 +210,8 @@ function respond(prompt: string): Response {
 
   const styleAt = lines.indexOf("STYLE");
   if (styleAt !== -1) return styleAnswer(lines, styleAt);
+
+  if (prompt.includes("SPLITS <count>")) return splitsAnswer(prompt);
 
   // Term extraction, in two questions: the instruction block of each names its
   // own format verbatim.

@@ -24,12 +24,25 @@ export interface ObservedTerm {
   unitId: string;
   /** How many work units of the book contain the source term. */
   occurrences: number;
+  /**
+   * A common noun the finished book rendered in more ways than one, settled by
+   * `splits.ts`. The model never declared it: it was counted.
+   */
+  noun?: true;
 }
 
 /** The observed block's share of the scaffolding budget, in characters. */
 export const OBSERVED_MAX_CHARS = 400;
 /** So that one verbose entry cannot be the whole block. */
 export const OBSERVED_MAX_TERMS = 6;
+/**
+ * The same for the common nouns, which have a share of their own. They exist
+ * only once the book is written, and what is asked for after that is mostly
+ * the paragraphs they undid: a chunk of those may hold a different one in
+ * every unit, and a unit redone without being told why is paid for nothing.
+ */
+export const NOUNS_MAX_CHARS = 1200;
+export const NOUNS_MAX_TERMS = 24;
 /**
  * A term the book contains once cannot be rendered inconsistently: there is no
  * second place to disagree with. Recording it spends budget on a risk that
@@ -85,6 +98,22 @@ function width(term: ObservedTerm): number {
   return `- ${term.source}: rendered as "${term.target}" elsewhere in this book`.length;
 }
 
+function within(terms: ObservedTerm[], count: number, budget: number): TermEntry[] {
+  const kept: TermEntry[] = [];
+  let chars = 0;
+
+  for (const term of terms) {
+    if (kept.length >= count) break;
+    if (chars + width(term) > budget) break;
+    chars += width(term);
+    kept.push({
+      source: term.source, target: term.target, rule: "prefer", origin: "observed",
+    });
+  }
+
+  return kept;
+}
+
 /**
  * The observed terms a chunk may carry: only what it contains, ordered by how
  * much of the book they hold together, and cut at the budget.
@@ -108,17 +137,8 @@ export function observedForChunk(
     .filter((term) => mentions(text, term.source))
     .sort((a, b) => b.occurrences - a.occurrences);
 
-  const kept: TermEntry[] = [];
-  let chars = 0;
-
-  for (const term of present) {
-    if (kept.length >= OBSERVED_MAX_TERMS) break;
-    if (chars + width(term) > OBSERVED_MAX_CHARS) break;
-    chars += width(term);
-    kept.push({
-      source: term.source, target: term.target, rule: "prefer", origin: "observed",
-    });
-  }
-
-  return kept;
+  return [
+    ...within(present.filter((term) => term.noun !== true), OBSERVED_MAX_TERMS, OBSERVED_MAX_CHARS),
+    ...within(present.filter((term) => term.noun === true), NOUNS_MAX_TERMS, NOUNS_MAX_CHARS),
+  ];
 }

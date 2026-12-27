@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { indexCodeBlocks } from "../../core/analyze/code.ts";
 import { extractCandidates } from "../../core/analyze/candidates.ts";
+import { settleSplits } from "../../core/translate/splits.ts";
 import { decideStyle } from "../../core/translate/style.ts";
 import { buildPayload, parseResponse } from "../../core/translate/wire.ts";
 import type { TranslationUnit } from "../../core/epub/index.ts";
@@ -56,6 +57,17 @@ describe("the deterministic backend", () => {
     expect(await decideStyle({ ...asked, targetLanguage: "it" }))
       .toEqual({ past: "remoto", reader: "tu", tone: "[FAKE] tone" });
     expect(await decideStyle({ ...asked, targetLanguage: "sv" })).toEqual({ tone: "[FAKE] tone" });
+  });
+
+  it("answers the question about divided nouns with the rendering used most", async () => {
+    const split = {
+      source: "scope",
+      renderings: [{ target: "mirino", units: ["u1", "u2"] }, { target: "cannocchiale", units: ["u3"] }],
+    };
+    expect(await settleSplits({
+      splits: [split], sources: new Map([["u1", "The scope."], ["u3", "A scope."]]),
+      sourceLanguage: "en", targetLanguage: "it", backend: fakeBackend(),
+    })).toEqual(new Map([["scope", "mirino"]]));
   });
 
   it("answers the translation question with the units it was given", async () => {

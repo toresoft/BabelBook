@@ -189,12 +189,12 @@ export class SqliteProjectStore implements ProjectStore {
 
   async observed(cacheKey: string): Promise<ObservedTerm[]> {
     const rows = this.#db.prepare(`
-      SELECT source, target, unit_id AS unitId, occurrences
+      SELECT source, target, unit_id AS unitId, occurrences, noun
         FROM observed_term
        WHERE cache_key = ?
        ORDER BY occurrences DESC, source ASC
-    `).all(cacheKey) as unknown as ObservedTerm[];
-    return rows;
+    `).all(cacheKey) as unknown as Array<Omit<ObservedTerm, "noun"> & { noun: number }>;
+    return rows.map(({ noun, ...term }) => noun === 1 ? { ...term, noun: true } : term);
   }
 
   async putStyle(style: BookStyle): Promise<void> {
@@ -207,9 +207,9 @@ export class SqliteProjectStore implements ProjectStore {
     // for the same name would both find it absent and both write. The unique
     // key is the only thing that can decide, so it is what decides.
     const result = this.#db.prepare(`
-      INSERT OR IGNORE INTO observed_term (cache_key, source, target, unit_id, occurrences)
-      VALUES (?, ?, ?, ?, ?)
-    `).run(cacheKey, term.source, term.target, term.unitId, term.occurrences);
+      INSERT OR IGNORE INTO observed_term (cache_key, source, target, unit_id, occurrences, noun)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(cacheKey, term.source, term.target, term.unitId, term.occurrences, term.noun === true ? 1 : 0);
     return result.changes === 1;
   }
 

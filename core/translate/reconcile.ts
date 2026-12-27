@@ -30,6 +30,9 @@ export interface DisagreementInput {
  * A rendering the system imposed on itself is the opposite case: a disagreement
  * there is nobody's decision, only the order the chunks happened to run in.
  *
+ * The common nouns are not looked at: which units they undo was counted when
+ * they were settled, and a sentence without the word is not one of those.
+ *
  * A unit is named once however many terms disagree in it: the caller
  * retranslates the unit, not the term, and a second entry would buy a second
  * call for the same work.
@@ -43,7 +46,7 @@ export function disagreeing(input: DisagreementInput): Disagreement[] {
     if (translation === undefined) continue;
 
     for (const term of input.observed) {
-      if (!mentions(unit.source, term.source)) continue;
+      if (term.noun === true || !mentions(unit.source, term.source)) continue;
       if (renders(translation, term.target)) continue;
 
       found.push({ unitId: unit.id, source: term.source, expected: term.target });

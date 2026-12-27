@@ -88,7 +88,17 @@
       <ul>
         @for (line of found.declarations; track line.code) {
           <li [attr.data-testid]="'declaration-' + line.code">
-            {{ t('codes.' + line.code) }} — {{ t('report.times', { count: line.count }) }}
+            @if (nouns(line); as settled) {
+              {{ t('codes.' + line.code) }}
+              <ul data-testid="nouns">
+                @for (noun of settled; track noun.source) {
+                  <li>{{ t('report.noun', { source: noun.source, target: noun.target, units: noun.units }) }}</li>
+                }
+              </ul>
+            } @else {
+              {{ t('codes.' + line.code) }}
+              @if (line.count > 1) { — {{ t('report.times', { count: line.count }) }} }
+            }
           </li>
         }
       </ul>

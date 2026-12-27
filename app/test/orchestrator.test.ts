@@ -789,6 +789,175 @@ describe("the reconciliation pass", () => {
   });
 });
 
+/**
+ * Production break: a novel whose names agreed gave one rifle a `mirino` in
+ * twelve paragraphs and a `cannocchiale` in eight, because no chunk had any
+ * reason to say it had chosen a word.
+ */
+describe("the common nouns of a finished translation", () => {
+  const COMPANY: Array<[string, string]> = [
+    ["dog", "cane"], ["river", "fiume"], ["hill", "collina"], ["boat", "barca"], ["door", "porta"],
+    ["stone", "pietra"], ["horse", "cavallo"], ["field", "campo"], ["tree", "albero"], ["bridge", "ponte"],
+  ];
+  const ITALIAN = new Map(COMPANY);
+
+  /** Forty paragraphs without the noun, then ten with it. */
+  const book = (): TranslationUnit[] => [
+    ...COMPANY.flatMap(([noun], at) => [1, 2, 3, 4].map((far) =>
+      `The ${noun} was near the ${COMPANY[(at + far) % COMPANY.length]![0]}.`)),
+    ...COMPANY.map(([noun]) => `He saw the scope by the ${noun}.`),
+  ].map((source, at) => unit(at + 1, source));
+
+  const near = /^The (\w+) was near the (\w+)\.$/;
+  const saw = /^He saw the scope by the (\w+)\.$/;
+
+  /** Calls it `mirino` six times and `cannocchiale` four, unless the request says which. */
+  function translating(over: { split?: string; redo?: (source: string) => string | undefined } = {}): FakeBackend {
+    const said = (text: string): LlmResult =>
+      ({ text, tokensIn: 10, tokensOut: 5, reasoningTokens: 0, finishReason: "stop" });
+    return new FakeBackend((call) => {
+      if (call.prompt.includes("SPLITS <count>")) return said(over.split ?? "SPLITS 1\n[scope] one=mirino\nEND");
+      if (!call.prompt.includes("[u:")) return scriptedReply(call);
+
+      const told = call.prompt.includes('scope: rendered as "mirino"');
+      const asked = call.prompt.slice(call.prompt.lastIndexOf("UNITS "));
+      const units = [...asked.matchAll(/\[u:([^\]]+)\]\n(.+)/g)].map(([, id, source]) => {
+        const beside = near.exec(source!);
+        if (beside !== null) {
+          return `[u:${id}]\nIl ${ITALIAN.get(beside[1]!)} era vicino al ${ITALIAN.get(beside[2]!)}.`;
+        }
+        const by = saw.exec(source!)![1]!;
+        const again = told ? over.redo?.(source!) : undefined;
+        const at = COMPANY.findIndex(([noun]) => noun === by);
+        return `[u:${id}]\n${again ?? `Vide il ${told || at < 6 ? "mirino" : "cannocchiale"} presso il ${ITALIAN.get(by)}.`}`;
+      });
+      return said([`UNITS ${units.length}`, ...units, "END"].join("\n"));
+    });
+  }
+
+  const run = async (backend: FakeBackend, over: Partial<RunConfig> = {}) => {
+    const store = new FakeStore(book());
+    const logged: LogRecord[] = [];
+    await runProject({
+      store, backend, emit: () => {}, signal: new AbortController().signal,
+      log: { record: (record) => logged.push(record) },
+      sleep: async () => {},
+      config: config({ autoAcceptTerms: true, autoAcceptExclusions: true, ...over }),
+    });
+    const texts = [...(await store.translations("k1")).values()].map((held) => held.text);
+    return {
+      store, logged,
+      with: (word: string) => texts.filter((text) => text.includes(word)).length,
+      asked: backend.prompts.filter((prompt) => prompt.includes("SPLITS <count>")).length,
+    };
+  };
+
+  it("are given one rendering, and only the paragraphs with the other are redone", async () => {
+    const backend = translating();
+    const done = await run(backend);
+
+    expect(done.with("cannocchiale")).toBe(0);
+    expect(done.with("mirino")).toBe(10);
+    const redone = backend.prompts.filter((prompt) => prompt.includes('scope: rendered as "mirino"'));
+    const ids = redone.flatMap((prompt) => [...prompt.slice(prompt.lastIndexOf("UNITS ")).matchAll(/\[u:c1\.xhtml#(\d+)\]/g)]
+      .map((match) => Number(match[1])));
+    expect(ids.sort((a, b) => a - b)).toEqual([47, 48, 49, 50]);
+    expect(await done.store.observed("k1")).toEqual([
+      { source: "scope", target: "mirino", unitId: "c1.xhtml#41", occurrences: 10, noun: true },
+    ]);
+    expect(done.store.events).toContainEqual({
+      code: "nouns-settled", severity: "info",
+      payload: { units: 4, terms: [{ source: "scope", target: "mirino", units: 4 }] },
+    });
+  });
+
+  it("are left alone when the word means different things", async () => {
+    const done = await run(translating({ split: "SPLITS 1\n[scope] differ\nEND" }));
+    expect(done.asked).toBe(1);
+    expect(done.with("cannocchiale")).toBe(4);
+    expect(done.store.events.map((event) => event.code)).not.toContain("nouns-settled");
+  });
+
+  it("are not asked about in a book that is only being completed", async () => {
+    const done = await run(translating(), { onlyMissing: true });
+    expect(done.asked).toBe(0);
+  });
+
+  /** What was agreed to is the price of a book, not of a book and half of it again. */
+  it("are left as they are when putting them right would redo too much of the book", async () => {
+    const done = await run(translating({ split: "SPLITS 1\n[scope] one=cannocchiale\nEND" }));
+    expect(done.with("mirino")).toBe(6);
+    expect(done.logged).toContainEqual(expect.objectContaining({ code: "nouns-left" }));
+  });
+
+  /** A paragraph that was translated must not go back to the original over one word. */
+  it("keep the translation they had when the new one never comes", async () => {
+    const done = await run(translating({ redo: () => "" }));
+    expect(done.with("cannocchiale")).toBe(4);
+    expect([...(await done.store.translations("k1")).values()].filter((held) => held.outcome === "fell-back")).toEqual([]);
+  });
+
+  /** A pause in the middle of that round is not a reason for a second one. */
+  it("are asked about once, however many times the book is resumed", async () => {
+    const answering = translating();
+    let down = true;
+    const backend = translating();
+    backend.call = async (call) => {
+      if (down && call.prompt.includes('scope: rendered as "mirino"')) {
+        throw new BabelError("no key", { code: "X", fault: "config" });
+      }
+      return answering.call(call);
+    };
+    const store = new FakeStore(book());
+    const go = () => runProject({
+      store, backend, emit: () => {}, signal: new AbortController().signal, sleep: async () => {},
+      config: config({ autoAcceptTerms: true, autoAcceptExclusions: true }),
+    });
+
+    await expect(go()).rejects.toMatchObject({ fault: "config" });
+    expect((await store.translations("k1")).size).toBe(46);
+    down = false;
+    await go();
+
+    const texts = [...(await store.translations("k1")).values()].map((held) => held.text);
+    expect(texts.filter((text) => text.includes("mirino"))).toHaveLength(10);
+    expect(answering.prompts.filter((prompt) => prompt.includes("SPLITS <count>"))).toHaveLength(1);
+  });
+
+  it("are asked about once even when something else is still divided", async () => {
+    const store = new FakeStore(book());
+    await store.putObserved("k1", {
+      source: "yoke", target: "barra", unitId: "c1.xhtml#1", occurrences: 3, noun: true,
+    });
+    const backend = translating();
+    await runProject({
+      store, backend, emit: () => {}, signal: new AbortController().signal, sleep: async () => {},
+      config: config({ autoAcceptTerms: true, autoAcceptExclusions: true }),
+    });
+    expect(backend.prompts.filter((prompt) => prompt.includes("SPLITS <count>"))).toHaveLength(0);
+  });
+
+  /** The words are the last thing asked, on a book already paid for. */
+  it.each([
+    ["input", true], ["refused", true], ["config", false],
+  ] as const)("when the question ends in a %s fault, finishing the book: %s", async (fault, finishes) => {
+    const answering = translating();
+    const backend = new FakeBackend(() => { throw new Error("replaced below"); });
+    backend.call = async (call) => {
+      if (call.prompt.includes("SPLITS <count>")) throw new BabelError("no", { code: "X", fault });
+      return answering.call(call);
+    };
+
+    if (!finishes) {
+      await expect(run(backend)).rejects.toThrow("no");
+      return;
+    }
+    const done = await run(backend);
+    expect(done.with("cannocchiale")).toBe(4);
+    expect(done.logged).toContainEqual(expect.objectContaining({ code: "nouns-open" }));
+  });
+});
+
 describe("a run whose provider stumbles", () => {
   /**
    * Mounted once, around the backend every phase shares — the same argument that

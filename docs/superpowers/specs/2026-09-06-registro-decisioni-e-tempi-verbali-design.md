@@ -285,6 +285,28 @@ proprietà che rende impossibile promettere un prezzo. Il beneficio marginale di
 un secondo giro è piccolo per costruzione — riguarda solo i nomi comparsi per la
 prima volta dentro le unità già riconciliate — e il rischio di cascata è reale.
 
+### I nomi comuni
+
+Un nome comune il modello non lo dichiara: mentre scrive un chunk non vede
+nessuna scelta. La si vede solo a libro finito, e lì si conta (`splits.ts`):
+quali parole della traduzione vanno con quali parole dell'originale, e quali ne
+hanno più di una. Contare trova i candidati ma non li giudica, perché *bank* è
+giustamente *riva* qui e *banca* là. Per questo segue una domanda sola, con gli
+esempi: una cosa sola, e con quale delle rese già usate, oppure sensi diversi.
+
+La resa scelta entra nel registro segnata come `noun`, e le unità che usano
+l'altra si rifanno nello stesso giro dei nomi. Tre limiti:
+
+- si rifanno le unità contate, non tutte quelle che hanno la parola: una frase
+  può averla saltata o detta con un pronome;
+- non più del 10% del libro. Una parola che non ci sta resta com'è;
+- una volta per libro, anche se una pausa cade nel mezzo.
+
+Se la nuova traduzione non arriva torna quella di prima. Per distinguere un nome
+da un verbo servono gli articoli della lingua, quindi si guarda solo fra le
+lingue in tabella: inglese, italiano, francese, spagnolo, portoghese, tedesco,
+olandese. Misurato solo dall'inglese all'italiano.
+
 ### Dove gira
 
 È una fase propria, dopo la traduzione e prima della composizione, così che

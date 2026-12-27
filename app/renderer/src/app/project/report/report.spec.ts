@@ -179,6 +179,31 @@ describe("ReportView", () => {
     expect(text).toContain(catalogue.codes["author-translate-no"]);
   });
 
+  it.each([[1, false], [3, true]])("says how many times something happened when it is worth saying: %i", async (count, said) => {
+    const text = await render({
+      ...base, declarations: [{ code: "style-decided", severity: "info", count, samples: [] }],
+    });
+
+    expect(text).toContain(catalogue.codes["style-decided"]);
+    expect(text.includes(catalogue.report["times"].replace("{{count}}", String(count)))).toBe(said);
+  });
+
+  /** The run decided these alone: whoever reads the book must be able to disagree. */
+  it("says which common nouns were given one rendering, and which", async () => {
+    const text = await render({
+      ...base,
+      declarations: [{
+        code: "nouns-settled", severity: "info", count: 1,
+        samples: [{ units: 9, terms: [{ source: "scope", target: "mirino", units: 8 }, { source: "yoke", target: "barra", units: 1 }] }],
+      }],
+    });
+
+    expect(text).toContain(catalogue.codes["nouns-settled"]);
+    expect(text).toContain("scope → mirino");
+    expect(text).toContain("yoke → barra");
+    expect(text).not.toContain(catalogue.report["times"].replace("{{count}}", "1"));
+  });
+
   it("never presents an EPUBCheck that did not run as one that passed", async () => {
     const notRun = await render({
       ...base, epubcheck: { ran: false, reason: "no-jar", introduced: [] },

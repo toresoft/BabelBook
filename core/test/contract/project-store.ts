@@ -142,6 +142,12 @@ export function runProjectStoreContract(
         expect(await store.observed("k1")).toEqual([term]);
       });
 
+      it("remembers which ones are common nouns", async () => {
+        const store = await make([]);
+        await store.putObserved("k1", { ...term, source: "scope", target: "mirino", noun: true });
+        expect(await store.observed("k1")).toEqual([{ ...term, source: "scope", target: "mirino", noun: true }]);
+      });
+
       it("keeps the first writer and refuses the second for the same source", async () => {
         const store = await make([]);
         expect(await store.putObserved("k1", term)).toBe(true);

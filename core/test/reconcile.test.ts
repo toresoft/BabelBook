@@ -28,6 +28,19 @@ describe("disagreeing", () => {
     })).toEqual([]);
   });
 
+  /**
+   * The paragraphs a common noun undoes are the ones counted when it was
+   * decided. Everywhere else the word may have been left out, turned into a
+   * pronoun, or put another way, and none of that is a disagreement.
+   */
+  it("leaves the common nouns to whoever counted them", () => {
+    expect(disagreeing({
+      observed: [{ ...seen("scope", "mirino"), noun: true }],
+      units: [unit(1, "He lowered the scope.")],
+      written: new Map([["c1.xhtml#1", "Lo abbassò."]]),
+    })).toEqual([]);
+  });
+
   /** A unit named here is retranslated, and paid for: a capital is not a reason. */
   it("leaves a unit whose rendering only opens the sentence", () => {
     expect(disagreeing({

@@ -42,7 +42,7 @@ describe("catalogues", () => {
     for (const code of [
       "unit-fell-back", "chunk-exhausted", "unsupported-encoding",
       "unreliable-range", "unsupported-content", "document-skipped", "abstained",
-      "term-observed", "term-unsettled", "reconciling",
+      "term-observed", "term-unsettled", "reconciling", "nouns-settled",
     ]) {
       expect(defined).toContain(`codes.${code}`);
     }

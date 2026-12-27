@@ -335,6 +335,8 @@ non risponde lascia le cose aperte senza fermare nulla.
    descrizione del libro, che non entra nella chiave di cache: come un termine
    approvato, guida ciò che resta da fare. I termini si cercano come parole
    intere, con plurali e maiuscole, mai come sequenze di lettere.
+   Finito il libro, un giro solo di riconciliazione allinea i nomi propri e i
+   nomi comuni resi in più modi.
 9. **Creazione EPUB** — costruzione dello scheletro, riempimento, riscrittura
    del solo `dc:language` e di `dcterms:modified`, rimozione degli overlay se
    il libro ne ha, scrittura dello zip. Apostrofi e virgolette prendono la

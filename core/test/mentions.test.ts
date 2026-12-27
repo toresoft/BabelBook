@@ -104,6 +104,35 @@ describe("countMentions", () => {
   });
 });
 
+/**
+ * A name is itself or it is not. A common noun is whatever the sentence makes
+ * of it, and `orti` for a garden decided as `orto` is the decision followed.
+ */
+describe("a rendering in small letters", () => {
+  it.each([
+    ["Attraversò gli orti.", "orto"],
+    ["Le catene erano arrugginite.", "catena"],
+    ["Nei boschi non c'era nessuno.", "bosco"],
+    ["Due modelli linguistici di grandi dimensioni.", "modello linguistico di grandi dimensioni"],
+    ["Riempì i serbatoi.", "serbatoio"],
+  ])("is there when it is inflected: %s", (text, rendering) => {
+    expect(renders(text, rendering)).toBe(true);
+  });
+
+  it.each([
+    ["Un canto lontano.", "cane"],
+    ["Attraversò il giardino.", "orto"],
+    ["Il modello era vecchio.", "modello linguistico"],
+    ["La porta era chiusa.", "porto"],
+  ])("is not any word that begins like it: %s", (text, rendering) => {
+    expect(renders(text, rendering)).toBe(false);
+  });
+
+  it("is not a name", () => {
+    expect(renders("Il conte lo aspettava.", "Contea")).toBe(false);
+  });
+});
+
 describe("renders", () => {
   it("accepts the rendering at the start of a sentence", () => {
     expect(renders("Torrente in piena.", "torrente")).toBe(true);

@@ -68,6 +68,13 @@ export class ReportView {
     return UNTOUCHED.has(line.code) ? line.samples as Array<{ unitId: string; text: string }> : null;
   }
 
+  /** The words the run gave one rendering to, in the event that says so. */
+  nouns(line: ReportLine): Array<{ source: string; target: string; units: number }> | null {
+    if (line.code !== "nouns-settled") return null;
+    return (line.samples as Array<{ terms?: Array<{ source: string; target: string; units: number }> }>)
+      .flatMap((sample) => sample.terms ?? []);
+  }
+
   /** The invariants that failed, first: a passing list is not what is read. */
   failed(report: Report): Report["invariants"] {
     return report.invariants.filter((invariant) => !invariant.ok && !invariant.skipped);

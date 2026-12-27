@@ -5,7 +5,9 @@ import { PAUSES_ON } from "../../../core/errors.ts";
 import { nullSink, type LlmBackend, type LogSink, type ProjectStore } from "../../../core/ports.ts";
 import { negotiatingBackend } from "../../../core/translate/negotiate.ts";
 import { consistencyOf, disagreeing } from "../../../core/translate/reconcile.ts";
+import { occurrences } from "../../../core/translate/observed.ts";
 import { retryingBackend } from "../../../core/translate/retry.ts";
+import { astray, settleSplits, splitRenderings } from "../../../core/translate/splits.ts";
 import { translateUnits } from "../../../core/translate/engine.ts";
 import { decideStyle } from "../../../core/translate/style.ts";
 import { undecided, type BookStyle } from "../../../core/translate/style-choices.ts";
@@ -115,6 +117,94 @@ async function settleStyle(input: {
   await store.putStyle(decided);
   await store.event({ code: "style-decided", severity: "info", payload: { ...decided } });
   return decided;
+}
+
+/**
+ * How much of a book may be translated again over its common nouns.
+ *
+ * What is agreed to before starting is the price of a book. The names have no
+ * such line because there are few of them and a wrong one is a mistake; a noun
+ * called two ways is a blemish, and is worth so much and no more.
+ */
+const NOUNS_MAX_SHARE = 0.1;
+
+/**
+ * Settles the common nouns the finished book renders in more ways than one,
+ * and says which units that undoes.
+ *
+ * Once for a book: one that already has nouns settled was interrupted while
+ * they were being put right, and what was missing has just been translated
+ * with them. Asking again would be a second round, at a price nobody was told.
+ *
+ * It is the last thing asked of a book that is already whole, so it follows
+ * the rule of the style: only what would stop any other request stops it here.
+ */
+async function settleNouns(input: {
+  store: ProjectStore; backend: LlmBackend; config: RunConfig; units: TranslationUnit[];
+  signal: AbortSignal; log: LogSink;
+}): Promise<string[]> {
+  const { store, config, signal, log } = input;
+  const observed = await store.observed(config.cacheKey);
+  if (observed.some((term) => term.noun === true)) return [];
+
+  const held = await store.translations(config.cacheKey);
+  const written = input.units.flatMap((unit) => {
+    const stored = held.get(unit.id);
+    return isWork(unit.state) && stored?.outcome === "translated"
+      ? [{ id: unit.id, source: unit.source, text: stored.text }] : [];
+  });
+  const splits = splitRenderings({
+    units: written,
+    sourceLanguage: config.sourceLanguage,
+    targetLanguage: config.targetLanguage,
+    known: [...await store.terms(), ...observed].map((term) => term.source),
+  });
+  if (splits.length === 0) return [];
+
+  let settled: Map<string, string>;
+  try {
+    settled = await settleSplits({
+      splits,
+      sources: new Map(written.map((unit) => [unit.id, unit.source])),
+      sourceLanguage: config.sourceLanguage,
+      targetLanguage: config.targetLanguage,
+      backend: input.backend,
+      signal,
+    });
+  } catch (error) {
+    if (signal.aborted || PAUSES_ON[classifyProviderError(error).fault]) throw error;
+    log.record({ level: "warn", code: "nouns-open", detail: { nouns: splits.length } });
+    return [];
+  }
+
+  const texts = new Map(written.map((unit) => [unit.id, unit.text]));
+  const redo = new Set<string>();
+  const terms: Array<{ source: string; target: string; units: number }> = [];
+  const left: string[] = [];
+  for (const split of splits) {
+    const target = settled.get(split.source);
+    if (target === undefined) continue;
+    const undone = astray(split, target, config.targetLanguage, texts);
+    const more = undone.filter((id) => !redo.has(id));
+    if (undone.length === 0) continue;
+    if (redo.size + more.length > written.length * NOUNS_MAX_SHARE) {
+      left.push(split.source);
+      continue;
+    }
+    for (const id of more) redo.add(id);
+    const agreeing = split.renderings.flatMap((rendering) => rendering.units).find((id) => !undone.includes(id));
+    await store.putObserved(config.cacheKey, {
+      source: split.source, target, unitId: agreeing ?? undone[0]!,
+      occurrences: occurrences(input.units, split.source), noun: true,
+    });
+    terms.push({ source: split.source, target, units: undone.length });
+  }
+
+  if (left.length > 0) log.record({ level: "info", code: "nouns-left", detail: { nouns: left.join(", ") } });
+  if (terms.length > 0) {
+    await store.event({ code: "nouns-settled", severity: "info", payload: { units: redo.size, terms } });
+  }
+  return [...redo];
 }
 
 /**
@@ -307,6 +397,7 @@ export async function runProject(deps: RunProjectDeps): Promise<RunSummary> {
     store,
     cacheKey: config.cacheKey,
     units,
+    nouns: await settleNouns({ store, backend, config, units, signal, log }),
     // `translateUnits` needs no notion of a reconciliation: resuming means
     // working out what is missing, and a unit with no stored translation is
     // simply work. The rows have to go first — the held set is what tells the
@@ -314,6 +405,7 @@ export async function runProject(deps: RunProjectDeps): Promise<RunSummary> {
     // so its progress is kept off the book's own bar rather than shown as
     // "done past the total".
     retranslate: async (unitIds) => {
+      const before = await store.translations(config.cacheKey);
       await store.deleteTranslations(config.cacheKey, unitIds);
       const redo = new Set(unitIds);
       await translateUnits({
@@ -331,6 +423,13 @@ export async function runProject(deps: RunProjectDeps): Promise<RunSummary> {
         log,
         progress: { report(): void {} },
       });
+      // A word that disagrees is a smaller fault than a paragraph in the
+      // original: where the new translation never came, the old one returns.
+      const after = await store.translations(config.cacheKey);
+      for (const unitId of unitIds) {
+        const held = before.get(unitId);
+        if (held !== undefined && after.get(unitId)?.outcome === "fell-back") await store.putTranslation(held);
+      }
       return unitIds;
     },
   });
@@ -348,6 +447,8 @@ export interface ReconcileInput {
   store: ProjectStore;
   cacheKey: string;
   units: TranslationUnit[];
+  /** The units undone by the common nouns just settled, which go in the same round. */
+  nouns?: string[];
   /** Deletes the stored translations and runs them again; returns what it redid. */
   retranslate: (unitIds: string[]) => Promise<string[]>;
 }
@@ -376,7 +477,8 @@ export async function reconcile(input: ReconcileInput): Promise<string[]> {
   );
 
   const found = disagreeing({ observed, units: input.units, written });
-  if (found.length === 0) return [];
+  const redo = [...new Set([...found.map((one) => one.unitId), ...input.nouns ?? []])];
+  if (redo.length === 0) return [];
 
   // Counted here, before the pass touches anything, and carried on the event
   // below: the retranslation this pass performs makes the table agree by
@@ -396,13 +498,13 @@ export async function reconcile(input: ReconcileInput): Promise<string[]> {
     code: "reconciling",
     severity: "info",
     payload: {
-      units: found.length,
+      units: redo.length,
       terms: [...new Set(found.map((one) => one.source))],
       consistency,
     },
   });
 
-  return input.retranslate(found.map((one) => one.unitId));
+  return input.retranslate(redo);
 }
 
 /** Narrow production adapter the runtime registers. */

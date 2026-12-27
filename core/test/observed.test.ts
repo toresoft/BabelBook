@@ -120,4 +120,18 @@ describe("observedForChunk", () => {
       seen(source, "x".repeat(180), 100 - at));
     expect(observedForChunk(verbose, chunk).length).toBeLessThan(3);
   });
+
+  /**
+   * A chunk being redone is made of paragraphs that each hold a noun to put
+   * right. A name must not lose its place to them, nor one of them its own.
+   */
+  it("counts the common nouns apart from the names", () => {
+    const names = Array.from({ length: 6 }, (_, at) => seen(`Name${at}x`, `Nome${at}x`, 3));
+    const nouns = Array.from({ length: 10 }, (_, at) => ({ ...seen(`noun${at}x`, `cosa${at}x`, 90), noun: true as const }));
+    const chunk = [unit(1, [...names, ...nouns].map((term) => term.source).join(" "))];
+
+    const sources = observedForChunk([...nouns, ...names], chunk).map((term) => term.source);
+    expect(sources).toHaveLength(16);
+    expect(sources).toEqual(expect.arrayContaining([...names, ...nouns].map((term) => term.source)));
+  });
 });
