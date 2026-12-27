@@ -176,6 +176,28 @@ describe("composeEpub", () => {
     expect((await store.translations("k1")).get(units[0]!.id)!.text).toBe(`L'acqua è "fredda".`);
   });
 
+  /** Quoted by one answer in ten, in a novel that has not one quotation mark. */
+  it("takes away the marks the translation put around speech the author left bare", async () => {
+    const { workspace, store, units } = await prepared({
+      documents: [{ path: "OEBPS/c1.xhtml", xhtml: "<p>I forgive you! I yelled.</p><p>He went <i>home</i>.</p>" }],
+      language: "en",
+    });
+    const answers = ["«Ti perdono!» ho gridato.", "È andato a <0>casa</0>."];
+    for (const [at, unit] of units.entries()) {
+      await store.putTranslation({
+        unitId: unit.id, text: answers[at]!, cacheKey: "k1", attempts: 1, outcome: "translated",
+      });
+    }
+
+    const result = await composeEpub({
+      workspace, store, cacheKey: "k1", targetLanguage: "it", title: "Book",
+    });
+
+    const out = (await readEpub(await readFile(result.outputPath))).get("OEBPS/c1.xhtml")!.toString("utf8");
+    expect(out).toContain("<p>Ti perdono! ho gridato.</p><p>È andato a <i>casa</i>.</p>");
+    expect(result.typography).toEqual({ units: 1 });
+  });
+
   it("does not retouch a paragraph that stayed in the original", async () => {
     const { workspace, store, units } = await prepared({
       documents: [{ path: "OEBPS/c1.xhtml", xhtml: "<p>It’s one.</p><p>It’s two.</p><p>It's three.</p>" }],

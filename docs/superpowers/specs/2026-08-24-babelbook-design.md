@@ -342,7 +342,9 @@ non risponde lascia le cose aperte senza fermare nulla.
    il libro ne ha, scrittura dello zip. Apostrofi e virgolette prendono la
    forma che la traduzione usa di più, senza chiedere nulla al modello; in
    tabella il testo resta com'è arrivato, e il Report dice quanti paragrafi ha
-   toccato. Poi il
+   toccato. Se l'autore scrive i dialoghi senza virgolette, quelle aggiunte
+   dalla traduzione si tolgono allo stesso modo; una parola messa fra virgolette
+   le tiene. Poi il
    gate: invarianti strutturali sempre, EPUBCheck se il jar è presente. Se non
    c'è, la UI dice "non eseguito", mai "passato".
 

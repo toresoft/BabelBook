@@ -585,7 +585,7 @@
     "term-unsettled": "Two parts of the book rendered the same name differently; the question is left to a person.",
     "reconciling": "Re-translating the units that disagreed with the renderings the run had settled on.",
     "nouns-settled": "Words the book rendered in more ways than one, brought to a single rendering. To change one, add it to the terms.",
-    "typography-unified": "Paragraphs whose apostrophes and quotation marks were made the same as in the rest of the book.",
+    "typography-unified": "Paragraphs whose apostrophes and quotation marks were made the same as in the rest of the book. Speech loses its marks where the author uses none.",
     "style-decided": "The narrative tense, the way of addressing the reader and the tone were decided once for the whole book.",
     "unsupported-format": "This is a {{format}}: babelBook only handles EPUB.",
     "PROVIDER_UNREACHABLE": "The provider could not be reached.",

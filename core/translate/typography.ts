@@ -20,6 +20,11 @@ export interface Convention {
   /** Null where the book gives no reason to prefer either. */
   apostrophe: "'" | "’" | null;
   quotes: QuoteFamily | null;
+  /**
+   * The author writes what people say without any mark, and the translation put
+   * some around it here and there.
+   */
+  speech?: "unmarked";
 }
 
 const MARKS: Record<QuoteFamily, readonly [string, string]> = {
@@ -49,6 +54,16 @@ const DECADE = /(?<![\p{L}\p{N}'’])(['’])(?=\d0\b|\d\d\b(?!['’]))/gu;
 const CODE_IN_TOKEN = /[()[\]{}=<>\\_/;`"]/;
 const CODE_IN_TEXT = /[={}\\;`]|\w[([]["“«]|<\/?[a-z]/i;
 
+/** Whatever a writer marks speech with, a dash at the start of the line included. */
+const AUTHOR_MARKS = /[«»‹›“”„‟"‘‚‛「」『』《》〈〉]|(?<![\p{L}\p{N}])['’]|['’](?![\p{L}\p{N}])|^\s*[-–—]/u;
+/** What is said, between its marks, with the stop that follows them. */
+const SAID = /(?:«\s*([^«»]+?)\s*»|“([^“”]+)”|„([^„“”]+)[“”]|"([^"]+)")([.,]?)/g;
+/** Speech opens a paragraph or follows a stop; a word somebody put between marks does not. */
+const OPENS_SPEECH = /(?:^|[.:;!?…—–])\s*$/;
+const GOES_ON = /(?:^|[.,:;!?…—–])\s*$/;
+/** A book where fewer than one paragraph in a hundred has a mark does not use them to speak. */
+const HARDLY_ANY = 0.01;
+
 const primary = (language: string): string => language.split("-")[0]!.toLowerCase();
 const count = (text: string, mark: RegExp): number => text.match(mark)?.length ?? 0;
 const untagged = (text: string): string => text.replace(/<\/?\d+\/?>/g, "");
@@ -71,10 +86,16 @@ export function conventionOf(
     }
   }
 
+  const unmarked = pairs.filter((pair) => !AUTHOR_MARKS.test(untagged(pair.source)));
+  const added = unmarked.filter((pair) => /[«“„"]/.test(untagged(pair.text)));
+  const speaking = added.filter((pair) => speaks(pair.text));
+  const bare = pairs.length - unmarked.length < pairs.length * HARDLY_ANY && speaking.length * 2 > added.length;
+
   const [plain, typeset] = tally.source[0]! + tally.source[1]! > 0 ? tally.source : tally.text;
   return {
     apostrophe: plain! + typeset! === 0 ? null : typeset! >= plain! ? "’" : "'",
     quotes: SHARED_QUOTES.has(primary(targetLanguage)) ? familyOf(quotes.source, quotes.text) : null,
+    ...(bare ? { speech: "unmarked" as const } : {}),
   };
 }
 
@@ -100,13 +121,41 @@ function familyOf(source: Tally, text: Tally): QuoteFamily | null {
  * that holds code, a quotation inside another: each stays the way it came,
  * because an uneven mark is a blemish and a broken string is a mistake.
  */
-export function unify(text: string, convention: Convention, targetLanguage: string): string {
+export function unify(
+  text: string, convention: Convention, targetLanguage: string,
+  /** What it translates: a mark the author put there is never taken away. */
+  source?: string,
+): string {
   if (looksLikeCode(text)) return text;
-  const { apostrophe, quotes } = convention;
+  const { apostrophe, quotes, speech } = convention;
   let out = text;
+  if (speech === "unmarked" && source !== undefined && !AUTHOR_MARKS.test(untagged(source))) {
+    out = withoutSpeechMarks(out);
+  }
   if (apostrophe !== null) out = withApostrophe(out, apostrophe, primary(targetLanguage));
   if (quotes !== null) out = withQuotes(out, quotes);
   return out;
+}
+
+/** Whether the first thing between marks is something somebody says. */
+function speaks(text: string): boolean {
+  const first = [...text.matchAll(SAID)][0];
+  return first !== undefined && OPENS_SPEECH.test(untagged(text.slice(0, first.index)));
+}
+
+/**
+ * The same sentence as the author would have punctuated it: `«Sì», disse` is
+ * `Sì, disse`, and of the two stops that meet where a mark was one is enough.
+ */
+function withoutSpeechMarks(text: string): string {
+  if (!speaks(text)) return text;
+  return text.replace(SAID, (found: string, ...rest: unknown[]) => {
+    const [angled, curly, low, straight, stop, at] = rest as [string?, string?, string?, string?, string?, number?];
+    if (!GOES_ON.test(untagged(text.slice(0, at)))) return found;
+    const said = (angled ?? curly ?? low ?? straight)!;
+    if (stop === "" || /[?!…]$/.test(untagged(said))) return said;
+    return `${said.replace(/(?<!\.)\.$|,$/, "")}${stop}`;
+  });
 }
 
 function withApostrophe(text: string, mark: "'" | "’", language: string): string {

@@ -81,8 +81,8 @@ export async function composeEpub(input: ComposeInput): Promise<ComposeResult> {
   });
   const convention = conventionOf(retouched, targetLanguage);
   const evened = new Map<string, string>();
-  for (const { id, text } of retouched) {
-    const even = unify(text, convention, targetLanguage);
+  for (const { id, source, text } of retouched) {
+    const even = unify(text, convention, targetLanguage, source);
     if (even !== text) evened.set(id, even);
   }
 

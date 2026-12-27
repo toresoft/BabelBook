@@ -585,7 +585,7 @@
     "term-unsettled": "Due parti del libro hanno reso lo stesso nome in modo diverso; la decisione resta a una persona.",
     "reconciling": "Si ritraducono le unità in disaccordo con le rese che la corsa aveva stabilizzato.",
     "nouns-settled": "Parole che il libro rendeva in più modi, portate a una resa sola. Per cambiarne una, aggiungila ai termini.",
-    "typography-unified": "Paragrafi con apostrofi e virgolette portati alla forma usata nel resto del libro.",
+    "typography-unified": "Paragrafi con apostrofi e virgolette portati alla forma usata nel resto del libro. Dai dialoghi le virgolette si tolgono, se l'autore non le usa.",
     "style-decided": "Tempo della narrazione, modo di rivolgersi al lettore e tono sono stati decisi una volta per tutto il libro.",
     "unsupported-format": "Questo è un {{format}}: babelBook tratta solo EPUB.",
     "PROVIDER_UNREACHABLE": "Non si è riusciti a raggiungere il provider.",

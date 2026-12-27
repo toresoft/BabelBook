@@ -46,6 +46,70 @@ describe("which marks the book uses", () => {
   });
 });
 
+/**
+ * Some novels are written without quotation marks, and it is the author's
+ * voice. One answer in ten puts them back: on a real one, forty-three
+ * paragraphs out of two thousand spoke between « » and the rest did not.
+ */
+describe("a book whose author marks no speech", () => {
+  const plain = Array.from({ length: 200 }, (_, at) => ({ source: `I went on, day ${at}.`, text: `Sono andato avanti, giorno ${at}.` }));
+  const said = [
+    { source: "I forgive you! I yelled.", text: "«Ti perdono!» ho gridato." },
+    { source: "Thank you, I said.", text: "«Grazie», ho detto." },
+  ];
+  const bare: Convention = { apostrophe: null, quotes: null, speech: "unmarked" };
+
+  it("is told by the source, where the translation speaks between marks", () => {
+    expect(conventionOf([...plain, ...said], "it").speech).toBe("unmarked");
+  });
+
+  it("is not one where the author does mark it, with whatever mark", () => {
+    for (const source of ["“Yes,” he said.", "\"Yes,\" he said.", "‘Yes,’ he said.", "'Yes,' he said.", "—Yes —he said.", "「はい」"]) {
+      const marked = Array.from({ length: 10 }, () => ({ source, text: "«Sì», disse." }));
+      expect(conventionOf([...plain, ...said, ...marked], "it").speech, source).toBeUndefined();
+    }
+  });
+
+  /** A manual has no speech either, and there a mark around a command helps whoever reads. */
+  it("is not one where the marks were put around a word", () => {
+    expect(conventionOf([
+      ...plain,
+      { source: "A typical hello world application.", text: "Una tipica applicazione \"hello world\"." },
+      { source: "Use buttons like step into, etc.", text: "Usa pulsanti come \"step into\", \"step over\", ecc." },
+    ], "it").speech).toBeUndefined();
+  });
+
+  it.each([
+    ["at the start", "«Ti perdono!» ho gridato.", "Ti perdono! ho gridato."],
+    ["and again after it", "«Li ho raccolti prima», ha detto. «Per te».", "Li ho raccolti prima, ha detto. Per te."],
+    ["after a colon", "Ha detto: «Vorrai vedere».", "Ha detto: Vorrai vedere."],
+    ["with a full stop on both sides", "«Vieni.», disse. «Subito.».", "Vieni, disse. Subito."],
+    ["with a question before the comma", "«Cosa?», ha chiesto.", "Cosa? ha chiesto."],
+    ["around a tag", "«<0>Davvero</0>», ha detto.", "<0>Davvero</0>, ha detto."],
+    ["in curly marks", "“Lo so,” ha detto.", "Lo so, ha detto."],
+    ["in straight ones", "\"Lo so\", ha detto.", "Lo so, ha detto."],
+    ["in French ones", "« Je sais », a-t-il dit.", "Je sais, a-t-il dit."],
+    ["in German ones", "„Ich weiß“, sagte er.", "Ich weiß, sagte er."],
+  ])("loses the marks around speech %s", (_what, before, after) => {
+    expect(unify(before, bare, "it", "I know, he said.")).toBe(after);
+  });
+
+  it("keeps them around a word, and where the author has some", () => {
+    const word = "Tanti di quei «avrei dovuto». Potrei costruirci delle case.";
+    expect(unify(word, bare, "it", "So many of those.")).toBe(word);
+    const title = "«Quando tornerò a casa?» di Li Shang-Yin.";
+    expect(unify(title, bare, "it", "“When Will I Be Home?” by Li Shang-Yin.")).toBe(title);
+  });
+
+  it("keeps a mark that has no other", () => {
+    expect(unify("«Vieni, disse.", bare, "it", "Come, he said.")).toBe("«Vieni, disse.");
+  });
+
+  it("changes nothing in the other books", () => {
+    expect(unify("«Vieni», disse.", { apostrophe: null, quotes: null }, "it", "Come, he said.")).toBe("«Vieni», disse.");
+  });
+});
+
 describe("one text, written the way the book is", () => {
   it.each([
     ["between letters", "Non l'ho visto nell'acqua", "Non l’ho visto nell’acqua"],
