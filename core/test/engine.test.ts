@@ -117,6 +117,36 @@ describe("translateChunk", () => {
     expect(out.fellBack).toEqual([]);
   });
 
+  /**
+   * A paragraph that is only told in the wrong tense is a translation. If what
+   * comes after it is broken, it is still the best there is of it.
+   */
+  it("goes back to a translation it doubted when the ones after it are broken", async () => {
+    const backend = new FakeBackend([
+      ok("[u:c1.xhtml#1]\nUn sistema di backup.", 1), "nothing to read here", "nor here",
+    ]);
+    const out = await translateChunk({ chunk: chunk([unit(1, LONG)]), terms: [], backend });
+
+    expect(out.translated.get("c1.xhtml#1")).toBe("Un sistema di backup.");
+    expect(out.fellBack).toEqual([]);
+  });
+
+  it("asks again for a stretch told in the other past, and only for that", async () => {
+    const units = [unit(1, "He nodded."), unit(2, "She smiled."), unit(3, "I took the gun."), unit(4, "It was cold.")];
+    const backend = new FakeBackend([
+      ok("[u:c1.xhtml#1]\nAnnuì.\n[u:c1.xhtml#2]\nSorrise.\n[u:c1.xhtml#3]\nTirai fuori il fucile.\n[u:c1.xhtml#4]\nFaceva freddo.", 4),
+      ok("[u:c1.xhtml#1]\nHa annuito.\n[u:c1.xhtml#2]\nHa sorriso.\n[u:c1.xhtml#3]\nHo preso il fucile.", 3),
+    ]);
+    const asked = chunk(units);
+    const out = await translateChunk({
+      chunk: { ...asked, context: { ...asked.context, style: { past: "prossimo" } } }, terms: [], backend,
+    });
+
+    expect(backend.prompts[1]).toContain("c1.xhtml#1: wrong-tense");
+    expect(backend.prompts[1]).not.toContain("[u:c1.xhtml#4]");
+    expect([...out.translated.values()]).toEqual(["Faceva freddo.", "Ha annuito.", "Ha sorriso.", "Ho preso il fucile."]);
+  });
+
   /** Cut short is not doubted, it is known: the budget ran out in the middle of it. */
   it("does not keep one that stopped because the answer did", async () => {
     const backend = new FakeBackend(() => ({

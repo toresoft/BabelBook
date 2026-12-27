@@ -5,6 +5,8 @@ import { misplaced, type Misplacement } from "./misplaced.ts";
 import type { Declaration } from "./observed.ts";
 import { parseSchemaResponse } from "./schema.ts";
 import { foreignScript } from "./script.ts";
+import { styleChoices, type BookStyle } from "./style-choices.ts";
+import { strayed } from "./tense.ts";
 import { parseResponse } from "./wire.ts";
 
 export type RejectionCode =
@@ -19,7 +21,8 @@ export type RejectionCode =
   | "placeholder-mismatch"  // level 5: the markup did not survive
   | "wrong-script"          // level 6: answered in a language nobody asked for
   | "untranslated"          // level 7: a sentence handed back as it was
-  | "misplaced";            // level 8: it reads like another unit's translation
+  | "misplaced"             // level 8: it reads like another unit's translation
+  | "wrong-tense";          // level 9: it tells the story in the other past
 
 export interface Rejection {
   /** Null when the fault is the answer's as a whole. */
@@ -29,12 +32,12 @@ export interface Rejection {
 }
 
 export interface Validation {
-  /** Unit id to translated text, for everything that passed all eight levels. */
+  /** Unit id to translated text, for everything that passed all nine levels. */
   accepted: Map<string, string>;
   /**
-   * What level 8 turned away, as it came.
+   * What levels 8 and 9 turned away, as it came.
    *
-   * The other levels know what they refuse is wrong; this one doubts. Whoever
+   * The other levels know what they refuse is wrong; these doubt. Whoever
    * asks again may be told the same thing, and has to be able to believe it.
    */
   doubtful: Map<string, string>;
@@ -103,7 +106,7 @@ function placeholdersSurvived(source: string, translated: string): string | null
 }
 
 /**
- * A chunk's answer, held to eight levels.
+ * A chunk's answer, held to nine levels.
  *
  * Each level stops what it catches and keeps everything else: a retry that
  * resent the whole chunk would pay again for units that were already right,
@@ -123,6 +126,9 @@ function placeholdersSurvived(source: string, translated: string): string | null
  * Level 8 is what level 4 cannot do: the ids were right, and each paragraph
  * said what the next one says. It looks at the units together, because one
  * that is out of place is only strange beside its neighbours.
+ *
+ * Level 9 is about the book, which no answer sees: the tense was settled once
+ * for all of them, was asked for, and this one was told in the other.
  */
 export function validate(
   raw: string,
@@ -133,6 +139,8 @@ export function validate(
   format: "text" | "schema",
   /** Null stands level 7 down: a book whose language is not known proves nothing. */
   sourceLanguage: string | null = null,
+  /** What the book settled for all its parts. Level 9 stands down without it. */
+  style: BookStyle = {},
 ): Validation {
   const truncated = finishReason === "length";
   const parsed = format === "schema" ? parseSchemaResponse(raw) : parseResponse(raw);
@@ -255,6 +263,17 @@ export function validate(
     doubtful.set(unitId, accepted.get(unitId)!);
     accepted.delete(unitId);
     rejections.push({ unitId, code: "misplaced", detail: DOUBTS[why] });
+  }
+
+  // Level 9 — the tense the book is told in.
+  const told = run.filter((one) => accepted.has(one.id) && one.text !== one.source);
+  for (const unitId of strayed(told, style.past, targetLanguage)) {
+    doubtful.set(unitId, accepted.get(unitId)!);
+    accepted.delete(unitId);
+    const settled = styleChoices(targetLanguage).past.find((choice) => choice.value === style.past);
+    rejections.push({
+      unitId, code: "wrong-tense", detail: `not in the tense this book is told in. ${settled?.told ?? ""}`.trim(),
+    });
   }
 
   // Level 4, the other direction: what was asked for and never came back.

@@ -326,8 +326,8 @@ non risponde lascia le cose aperte senza fermare nulla.
    indipendentemente dal gate dei termini.
 8. **Traduzione unità** — pianificazione in gruppi con finestra di contesto
    (blocchi precedenti e successivi), invio, validazione della risposta su
-   otto livelli — struttura, estrazione, decodifica, insieme esatto degli id,
-   segnaposto, alfabeto, testo rimasto uguale, testo fuori posto — e ritentativo mirato che rimanda solo le unità rifiutate con la
+   nove livelli — struttura, estrazione, decodifica, insieme esatto degli id,
+   segnaposto, alfabeto, testo rimasto uguale, testo fuori posto, tempo del racconto — e ritentativo mirato che rimanda solo le unità rifiutate con la
    diagnosi. Ogni unità confermata viene scritta subito: è questo che rende la
    pausa gratuita. Si rifiuta anche la prosa tornata identica all'originale,
    riconosciuta dalle parole piccole della lingua di partenza; nomi, titoli,
@@ -407,6 +407,12 @@ dell'originale. A libro scritto si conta di nuovo, il Report mostra i due testi
 affiancati e la colonna laterale offre di richiederli. Lo stato del libro non
 cambia. Si confrontano solo lingue scritte in alfabeti simili, perché altrove la
 lunghezza non dice nulla.
+
+Allo stesso modo si dubita di un tratto raccontato nel passato che il libro non
+ha scelto (`tense.ts`). In un libro al passato prossimo bastano tre paragrafi
+vicini al remoto; in uno al remoto ne servono dodici di fila al prossimo, perché
+così parlano i personaggi di qualunque libro. Si guarda solo l'italiano, l'unica
+lingua su cui è stato misurato.
 
 Una superficie che l'autore ha marcato `translate="no"` **non** è una
 degradazione: si dichiara e basta.

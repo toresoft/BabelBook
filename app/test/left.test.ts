@@ -161,6 +161,21 @@ describe("the paragraphs whose translation does not look like theirs", () => {
     expect(buildReport(book([done], "done"), "p1", "r1").doubtful).toEqual({ count: 0, samples: [] });
   });
 
+  /** Three answers may all have forgotten it, and an older version never looked. */
+  it("are also the ones told in the other past than the book's", () => {
+    const told = ["Bangley annuì.", "Pops sorrise e si voltò.", "Tirai fuori il fucile."]
+      .map((text, at): Row => ({ id: `told${at}`, source: "He nodded and went.", text, outcome: "translated" }));
+    const db = book([done, ...told], "done");
+    // `done` is told in the passato remoto too, and stands beside them.
+    db.exec(`UPDATE project SET style = '{"past":"prossimo"}'`);
+
+    expect(unitsToRetry(db, "p1", "doubtful")).toEqual(["done", "told0", "told1", "told2"]);
+    db.exec(`UPDATE project SET style = '{"past":"remoto"}'`);
+    expect(unitsToRetry(db, "p1", "doubtful")).toEqual([]);
+    db.exec("UPDATE project SET style = NULL");
+    expect(unitsToRetry(db, "p1", "doubtful")).toEqual([]);
+  });
+
   it("can be asked for again wherever the ones left behind can", () => {
     const db = book([done, cut, { id: "fell", outcome: "fell-back" }]);
     expect(unitsToRetry(db, "p1", "doubtful")).toEqual(["cut"]);

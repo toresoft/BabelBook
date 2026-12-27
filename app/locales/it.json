@@ -134,7 +134,7 @@
     "leftoverHint": "Riprovando si paga solo per questi: il resto del libro non cambia.",
     "retry": "Riprova a tradurli",
     "doubtful": "Traduzioni da ricontrollare",
-    "doubtfulBody": "Paragrafi che sembrano incompleti, o finiti al posto di un altro: {{count}}. Il report li mostra accanto all'originale.",
+    "doubtfulBody": "Paragrafi che sembrano incompleti, finiti al posto di un altro o raccontati in un altro tempo: {{count}}. Il report li mostra accanto all'originale.",
     "doubtfulHint": "Richiedendoli si paga solo per questi: il resto del libro non cambia.",
     "retryDoubtful": "Richiedi questi paragrafi"
   },
@@ -410,7 +410,7 @@
     "noun": "{{source}} → {{target}} (paragrafi ritradotti: {{units}})",
     "moreUntouched": "E altre {{count}}: sono nella scheda Unità, sotto «Non ricomponibile».",
     "doubtful": "Da ricontrollare",
-    "doubtfulLead": "La traduzione è molto più corta o più lunga dell'originale, oppure ripete quella accanto: può mancarne un pezzo, o essere finita al posto di un'altra.",
+    "doubtfulLead": "La traduzione è molto più corta o più lunga dell'originale, ripete quella accanto, oppure racconta in un tempo diverso dal resto del libro.",
     "moreDoubtful": "E altri {{count}}.",
     "invariants": "Controlli strutturali",
     "invariantsPassed": "{{count}} controlli superati.",

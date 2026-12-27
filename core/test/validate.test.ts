@@ -88,6 +88,28 @@ describe("validate", () => {
     expect(result.doubtful.get("c1.xhtml#2")).toContain("provato");
   });
 
+  const told = [unit(1, "He nodded."), unit(2, "She smiled."), unit(3, "I took the gun."), unit(4, "Yeah.")];
+  const REMOTO = "UNITS 4\n[u:c1.xhtml#1]\nAnnuì.\n[u:c1.xhtml#2]\nSorrise.\n"
+    + "[u:c1.xhtml#3]\nTirai fuori il fucile.\n[u:c1.xhtml#4]\nGià.\nEND";
+
+  it("level 9: doubts what is told in the other past than the book's", () => {
+    const result = validate(REMOTO, told, "stop", "it", "text", "en", { past: "prossimo" });
+
+    expect(result.rejections.map(({ unitId, code }) => [unitId, code])).toEqual([
+      ["c1.xhtml#1", "wrong-tense"], ["c1.xhtml#2", "wrong-tense"], ["c1.xhtml#3", "wrong-tense"],
+    ]);
+    // It has to name both, or the next answer does not know which way to go.
+    expect(result.rejections[0]!.detail).toContain("passato remoto");
+    expect(result.rejections[0]!.detail).toContain("passato prossimo");
+    expect([...result.accepted.keys()]).toEqual(["c1.xhtml#4"]);
+    expect(result.doubtful.get("c1.xhtml#3")).toBe("Tirai fuori il fucile.");
+  });
+
+  it("level 9: has nothing to say of a book that settled no tense, or that one", () => {
+    expect(validate(REMOTO, told, "stop", "it", "text", "en").rejections).toEqual([]);
+    expect(validate(REMOTO, told, "stop", "it", "text", "en", { past: "remoto" }).rejections).toEqual([]);
+  });
+
   it("accepts a well formed answer", () => {
     const result = validate("UNITS 2\n[u:c1.xhtml#1]\nUno\n[u:c1.xhtml#2]\nDue\nEND", two, "stop", "it", "text");
 

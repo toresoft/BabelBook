@@ -100,7 +100,7 @@ export async function translateChunk(input: ChunkInput): Promise<ChunkOutcome> {
 
   let pending = input.chunk.units;
   let rejections: Rejection[] = [];
-  let doubtful = new Map<string, string>();
+  const doubtful = new Map<string, string>();
   let attempts = 0;
   let tokensIn = 0;
   let tokensOut = 0;
@@ -159,7 +159,7 @@ export async function translateChunk(input: ChunkInput): Promise<ChunkOutcome> {
 
     const validation = validate(
       result.text, pending, result.finishReason, input.chunk.context.targetLanguage,
-      structured ? "schema" : "text", input.chunk.context.sourceLanguage,
+      structured ? "schema" : "text", input.chunk.context.sourceLanguage, input.chunk.context.style,
     );
     for (const [unitId, text] of validation.accepted) translated.set(unitId, text);
     names.push(...validation.names);
@@ -183,14 +183,15 @@ export async function translateChunk(input: ChunkInput): Promise<ChunkOutcome> {
     }
 
     rejections = validation.rejections;
-    doubtful = validation.doubtful;
+    for (const [unitId, text] of validation.doubtful) doubtful.set(unitId, text);
     pending = pending.filter((unit) => !translated.has(unit.id));
   }
 
-  // Asked every time it could be and answered the same way: a text we only
-  // doubted is the translation. The book is looked over again when it is
-  // finished, and whoever reads it is told which paragraphs these are.
-  for (const [unitId, text] of doubtful) translated.set(unitId, text);
+  // Asked every time it could be and never answered better: a text we only
+  // doubted is the translation, the last of them if there were several. The
+  // book is looked over again when it is finished, and whoever reads it is
+  // told which paragraphs these are.
+  for (const [unitId, text] of doubtful) if (!translated.has(unitId)) translated.set(unitId, text);
   pending = pending.filter((unit) => !translated.has(unit.id));
 
   const reasonFor = (unitId: string) =>

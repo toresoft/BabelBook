@@ -1,6 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
 import { leftInSource } from "../../../core/translate/leftover.ts";
 import { misplaced } from "../../../core/translate/misplaced.ts";
+import type { BookStyle } from "../../../core/translate/style-choices.ts";
+import { strayed } from "../../../core/translate/tense.ts";
 import type { RetryKind } from "../../shared/dto.ts";
 
 export interface UnitLeft {
@@ -55,7 +57,8 @@ export interface UnitDoubted extends UnitLeft {
 }
 
 /**
- * The paragraphs whose translation looks like another one's, or like half of it.
+ * The paragraphs whose translation looks like another one's, or like half of
+ * it, or that tell the story in another past than the rest.
  *
  * Looked for in the finished book although every answer was looked at when it
  * came: a book translated by an earlier version never was, and one answer
@@ -66,7 +69,7 @@ export function unitsDoubted(db: DatabaseSync, projectId: string): UnitDoubted[]
     SELECT u.unit_id AS id, d.id AS doc, u.raw_text AS raw, u.source_text AS source,
            -- One nobody translated stands between its neighbours all the same.
            CASE WHEN t.outcome = 'translated' THEN t.text ELSE u.source_text END AS text,
-           p.source_language AS sourceLanguage, p.target_language AS targetLanguage
+           p.source_language AS sourceLanguage, p.target_language AS targetLanguage, p.style
       FROM unit u
       JOIN project p ON p.id = u.project_id
       JOIN project_document d ON d.id = u.document_id
@@ -76,11 +79,16 @@ export function unitsDoubted(db: DatabaseSync, projectId: string): UnitDoubted[]
      ORDER BY d.spine_order, u.ordinal
   `).all(projectId) as unknown as Array<{
     id: string; doc: string; raw: string | null; source: string; text: string;
-    sourceLanguage: string | null; targetLanguage: string;
+    sourceLanguage: string | null; targetLanguage: string; style: string | null;
   }>;
   if (rows.length === 0) return [];
 
-  const doubted = misplaced(rows, rows[0]!.sourceLanguage, rows[0]!.targetLanguage);
+  const { sourceLanguage, targetLanguage, style } = rows[0]!;
+  const past = style === null ? undefined : (JSON.parse(style) as BookStyle).past;
+  const doubted = new Set([
+    ...misplaced(rows, sourceLanguage, targetLanguage).keys(),
+    ...strayed(rows.filter((row) => row.text !== row.source), past, targetLanguage),
+  ]);
   return rows.filter((row) => doubted.has(row.id))
     .map(({ id, raw, source, text }) => ({ unitId: id, raw, source, text }));
 }

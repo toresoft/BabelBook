@@ -134,7 +134,7 @@
     "leftoverHint": "Trying again is charged for these only: the rest of the book does not change.",
     "retry": "Try them again",
     "doubtful": "Translations to check",
-    "doubtfulBody": "Paragraphs that look incomplete, or in another one's place: {{count}}. The report shows them beside the original.",
+    "doubtfulBody": "Paragraphs that look incomplete, in another one's place, or told in another tense: {{count}}. The report shows them beside the original.",
     "doubtfulHint": "Asking for them again costs only these: the rest of the book does not change.",
     "retryDoubtful": "Ask for these again"
   },
@@ -410,7 +410,7 @@
     "noun": "{{source}} → {{target}} (paragraphs translated again: {{units}})",
     "moreUntouched": "And {{count}} more: find them in the Units tab, under “Cannot be recomposed”.",
     "doubtful": "To check",
-    "doubtfulLead": "The translation is much shorter or longer than its original, or repeats the one beside it: a piece may be missing, or it may be in another one's place.",
+    "doubtfulLead": "The translation is much shorter or longer than its original, repeats the one beside it, or tells the story in another tense than the rest of the book.",
     "moreDoubtful": "And {{count}} more.",
     "invariants": "Structural checks",
     "invariantsPassed": "{{count}} checks passed.",
