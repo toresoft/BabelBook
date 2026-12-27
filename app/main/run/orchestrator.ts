@@ -164,7 +164,7 @@ async function settleNouns(input: {
   let settled: Map<string, string>;
   try {
     settled = await settleSplits({
-      splits,
+      splits, log,
       sources: new Map(written.map((unit) => [unit.id, unit.source])),
       sourceLanguage: config.sourceLanguage,
       targetLanguage: config.targetLanguage,

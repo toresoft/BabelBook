@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { LogRecord } from "../ports.ts";
 import { astray, settleSplits, splitRenderings, type Split, type WrittenUnit } from "../translate/splits.ts";
 import { FakeBackend } from "./fake/backend.ts";
 
@@ -164,6 +165,48 @@ describe("what is asked about them", () => {
   it("does not believe the last line of an answer that never ended", async () => {
     expect(await settle("SPLITS 2\n[bank] one=riva\n[scope] one=mirino tele").settled)
       .toEqual(new Map([["bank", "riva"]]));
+  });
+
+  /**
+   * Production break: a book came out with no noun settled, and nothing said
+   * whether the model had found them all right or had not been understood.
+   */
+  describe("what became of the answer", () => {
+    const logged = async (answer: string, splits = [scope, bank]) => {
+      const entries: LogRecord[] = [];
+      await settleSplits({
+        splits, sources, sourceLanguage: "en", targetLanguage: "it",
+        backend: new FakeBackend([answer]), log: { record: (entry) => entries.push(entry) },
+      });
+      return entries;
+    };
+
+    it("is written down, word by word counted", async () => {
+      expect(await logged("SPLITS 2\n[scope] one=mirino\n[bank] differ\nEND")).toEqual([
+        expect.objectContaining({
+          level: "info", code: "nouns-asked",
+          detail: expect.objectContaining({ asked: 2, one: 1, differ: 1, refused: 0, unanswered: 0, finishReason: "stop" }),
+        }),
+      ]);
+    });
+
+    it("is not an alarm when they all rightly differ", async () => {
+      const [entry] = await logged("SPLITS 2\n[scope] differ\n[bank] differ\nEND");
+      expect(entry).toMatchObject({ level: "info", detail: { one: 0, differ: 2, unanswered: 0 } });
+      expect(entry!.detail).not.toHaveProperty("excerpt");
+    });
+
+    it("shows how the answer began when it could not be read", async () => {
+      expect(await logged("They all look fine to me.")).toEqual([expect.objectContaining({
+        level: "warn", code: "nouns-asked",
+        detail: expect.objectContaining({ asked: 2, unanswered: 2, excerpt: "They all look fine to me." }),
+      })]);
+    });
+
+    it("tells a rendering that was refused from a word that was skipped", async () => {
+      const [entry] = await logged("SPLITS 1\n[scope] one=ottica\nEND");
+      expect(entry).toMatchObject({ level: "warn", detail: { one: 0, refused: 1, unanswered: 1 } });
+    });
   });
 
   it("asks about so many and no more, the most divided first", async () => {

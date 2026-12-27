@@ -302,6 +302,11 @@ l'altra si rifanno nello stesso giro dei nomi. Tre limiti:
 - non più del 10% del libro. Una parola che non ci sta resta com'è;
 - una volta per libro, anche se una pausa cade nel mezzo.
 
+L'esito della domanda va sempre nel registro della corsa (`nouns-asked`): quante
+parole chieste, unificate, lasciate diverse, rifiutate o senza risposta, e
+l'inizio della risposta quando non si è letta tutta. Senza, un libro in cui il
+modello trova giusto tutto è identico a uno in cui non è stato capito.
+
 Se la nuova traduzione non arriva torna quella di prima. Per distinguere un nome
 da un verbo servono gli articoli della lingua, quindi si guarda solo fra le
 lingue in tabella: inglese, italiano, francese, spagnolo, portoghese, tedesco,

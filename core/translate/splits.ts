@@ -1,4 +1,4 @@
-import type { LlmBackend } from "../ports.ts";
+import { nullSink, type LlmBackend, type LogSink } from "../ports.ts";
 import { languageName } from "./instructions.ts";
 
 /**
@@ -277,6 +277,8 @@ const MAX_ASKED = 80;
 /** Places shown for each rendering, and how much of each. */
 const EXAMPLES = 2;
 const EXAMPLE_CHARS = 110;
+/** Enough of an answer nobody could read to see what it was instead. */
+const EXCERPT_CHARS = 300;
 
 export interface SettleSplitsInput {
   splits: Split[];
@@ -286,6 +288,8 @@ export interface SettleSplitsInput {
   targetLanguage: string;
   backend: LlmBackend;
   signal?: AbortSignal;
+  /** The run's chronicle, when there is one to write to. */
+  log?: LogSink;
 }
 
 /** The passage around the word, on one line and without the inline markers. */
@@ -351,6 +355,11 @@ function chosenIn(split: Split, answer: string, grammar: Grammar): Rendering | u
  * is. In particular a rendering the book never used is not taken: it would
  * have to be imposed on every paragraph that has the word, which is a new
  * translation and not an agreement between the ones there are.
+ *
+ * What came of it is written down whatever it was. A book where nothing was
+ * settled looks the same from outside whether the model found every word
+ * right or answered in a form nobody could read, and only one of the two is
+ * well.
  */
 export async function settleSplits(input: SettleSplitsInput): Promise<Map<string, string>> {
   const settled = new Map<string, string>();
@@ -360,23 +369,42 @@ export async function settleSplits(input: SettleSplitsInput): Promise<Map<string
   if (asked.length === 0 || from === undefined || grammar === undefined) return settled;
 
   input.signal?.throwIfAborted();
-  const { text } = await input.backend.call({
+  const { text, tokensOut, reasoningTokens, finishReason } = await input.backend.call({
     prompt: buildPrompt(input, asked, from),
     ...(input.signal === undefined ? {} : { signal: input.signal }),
   });
 
   const lines = text.split(/\r?\n/).map((line) => line.trim());
   const end = lines.lastIndexOf("END");
+  const differ = new Set<string>();
+  const refused = new Set<string>();
   for (const line of end === -1 ? lines.slice(0, -1) : lines.slice(0, end)) {
-    const [, source, said] = /^\[(.+?)\]\s*one\s*=\s*(.+)$/i.exec(line) ?? [];
-    if (source === undefined || said === undefined) continue;
-    const split = asked.find((one) => one.source === source.trim().toLowerCase());
+    const [, source, said] = /^\[(.+?)\]\s*(?:one\s*=\s*(.+)|differ\b.*)$/i.exec(line) ?? [];
+    const split = asked.find((one) => one.source === source?.trim().toLowerCase());
+    if (split === undefined) continue;
+    if (said === undefined) {
+      differ.add(split.source);
+      continue;
+    }
     const words = said.replace(/["“”«»*]/g, "").trim().split(/\s+/);
     while (words.length > 1 && grammar.before.has(words[0]!.toLowerCase())) words.shift();
     const target = words.join(" ").replace(/[.;,]+$/, "");
-    if (split === undefined || chosenIn(split, target, grammar) === undefined) continue;
-    settled.set(split.source, target);
+    if (chosenIn(split, target, grammar) === undefined) refused.add(split.source);
+    else settled.set(split.source, target);
   }
+
+  const unanswered = asked.filter(({ source }) =>
+    !settled.has(source) && !differ.has(source) && !refused.has(source)).length;
+  const readable = unanswered === 0 && refused.size === 0;
+  (input.log ?? nullSink).record({
+    level: readable ? "info" : "warn",
+    code: "nouns-asked",
+    detail: {
+      asked: asked.length, one: settled.size, differ: differ.size, refused: refused.size, unanswered,
+      tokensOut, reasoningTokens, finishReason,
+      ...(readable ? {} : { excerpt: text.slice(0, EXCERPT_CHARS) }),
+    },
+  });
   return settled;
 }
 
