@@ -44,6 +44,7 @@ const detail: ProjectDetail = {
   ],
   finishedAt: null,
   leftover: 0,
+  doubtful: 0,
 };
 
 /** A phase as a run leaves it: the counts blank, the info whatever the test says. */
@@ -468,15 +469,32 @@ describe("Side", () => {
     const { fixture } = mount({ ...detail, state: "incomplete", actions: ["COMPOSE", "REVISE"], leftover: 3 });
     await fixture.whenStable();
     fixture.detectChanges();
-    let asked = 0;
-    fixture.componentInstance.retry.subscribe(() => { asked++; });
+    const asked: string[] = [];
+    fixture.componentInstance.retry.subscribe((which) => asked.push(which));
 
     const card = fixture.nativeElement.querySelector("[data-testid=alert-leftover]");
     expect(card.textContent).toContain(it_IT.alerts.leftoverBody.replace("{{count}}", "3"));
     expect(card.textContent).toContain(it_IT.alerts.leftoverHint);
     expect(card.className).toContain("warning");
     card.querySelector("[data-testid=alert-retry]").click();
-    expect(asked).toBe(1);
+    expect(asked).toEqual(["leftover"]);
+  });
+
+  /** A finished book, and a doubt about it: two things, so two cards. */
+  it("counts what may be out of place, and offers to ask for it again", async () => {
+    const { fixture } = mount({ ...detail, state: "done", actions: ["COMPOSE", "REVISE"], doubtful: 31 });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const asked: string[] = [];
+    fixture.componentInstance.retry.subscribe((which) => asked.push(which));
+
+    const card = fixture.nativeElement.querySelector("[data-testid=alert-doubtful]");
+    expect(card.textContent).toContain(it_IT.alerts.doubtful);
+    expect(card.textContent).toContain(it_IT.alerts.doubtfulBody.replace("{{count}}", "31"));
+    expect(card.textContent).toContain(it_IT.alerts.doubtfulHint);
+    card.querySelector("[data-testid=alert-retry-doubtful]").click();
+    expect(asked).toEqual(["doubtful"]);
+    expect(fixture.nativeElement.querySelector("[data-testid=alert-leftover]")).toBeNull();
   });
 
   it("offers it on no other card, and on none when nothing was left", async () => {

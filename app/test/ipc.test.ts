@@ -982,10 +982,10 @@ describe("project.download", () => {
 /** The verdict and the book's own state both move: every screen that shows them is told. */
 describe("the acts on what a book left behind", () => {
   async function withBook() {
-    const retried: string[] = [];
+    const retried: unknown[] = [];
     const heard: unknown[] = [];
     const { db, deps: d } = await deps({
-      retry: async (projectId) => { retried.push(projectId); },
+      retry: async (projectId, which) => { retried.push([projectId, which]); },
       broadcast: (channel, payload) => { heard.push([channel, payload]); },
     });
     db.exec(`
@@ -1004,9 +1004,9 @@ describe("the acts on what a book left behind", () => {
   it("asks for the missing paragraphs of the book it is told", async () => {
     const { handlers, retried, heard } = await withBook();
 
-    await handlers["run.retry"]({ projectId: "p1" });
+    await handlers["run.retry"]({ projectId: "p1", which: "doubtful" });
 
-    expect(retried).toEqual(["p1"]);
+    expect(retried).toEqual([["p1", "doubtful"]]);
     expect(heard).toEqual([["project.changed", { id: "p1" }]]);
   });
 

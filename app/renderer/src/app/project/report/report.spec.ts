@@ -12,6 +12,7 @@ const base: Report = {
   identicalWarning: false,
   degradations: [],
   declarations: [],
+  doubtful: { count: 0, samples: [] },
   invariants: [{ id: "I1", name: "same documents", ok: true, details: [] }],
   epubcheck: { ran: true, introduced: [] },
   layout: { book: "reflowable", prePaginated: 0 },
@@ -131,6 +132,26 @@ describe("ReportView", () => {
 
     expect(text).toContain("They walked along the river.");
     expect(text).toContain("c1.xhtml#9");
+  });
+
+  it("puts the paragraphs that may be out of place beside their originals", async () => {
+    const text = await render({
+      ...base,
+      doubtful: {
+        count: 31,
+        samples: [{ unitId: "c30.xhtml#60", source: "Backup Systems That Work", text: "Un sistema moderno è automatico." }],
+      },
+    });
+
+    expect(text).toContain(catalogue.report["doubtfulLead"]);
+    expect(text).toContain("Backup Systems That Work");
+    expect(text).toContain("Un sistema moderno è automatico.");
+    expect(text).toContain("c30.xhtml#60");
+    expect(text).toContain(catalogue.report["moreDoubtful"].replace("{{count}}", "30"));
+  });
+
+  it("has nothing to say about them when there are none", async () => {
+    expect(await render(base)).not.toContain(catalogue.report["doubtful"]);
   });
 
   it("does not take the payload of another event for a paragraph", async () => {

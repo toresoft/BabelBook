@@ -158,6 +158,8 @@ export interface ProjectDetail extends ProjectSummary {
    * again. Zero while a run has them ahead of it: resuming does those.
    */
   leftover: number;
+  /** Paragraphs whose translation looks cut short, or like the one beside it. Same terms. */
+  doubtful: number;
   tokens: { in: number; out: number; reasoning: number };
   /**
    * What the runs have cost, when every one of them could be priced. Null
@@ -313,6 +315,11 @@ export interface Report {
   degradations: ReportLine[];
   /** What is declared and is not a defect. */
   declarations: ReportLine[];
+  /**
+   * Translations that look cut short, or like another paragraph's. A doubt,
+   * not a fact: it is shown beside the original and changes no verdict.
+   */
+  doubtful: { count: number; samples: Array<{ unitId: string; source: string; text: string }> };
   invariants: InvariantResult[];
   epubcheck: { ran: boolean; reason?: string; introduced: EpubcheckMessage[] };
   layout: { book: string; prePaginated: number };
@@ -322,6 +329,9 @@ export interface Report {
   cost: { tokensIn: number; tokensOut: number; amount: number | null };
   outputPath: string | null;
 }
+
+/** Which paragraphs of a finished book are asked for again. */
+export type RetryKind = "leftover" | "doubtful";
 
 /** A state that means "this will not be translated", and why. */
 export type ExcludedState =

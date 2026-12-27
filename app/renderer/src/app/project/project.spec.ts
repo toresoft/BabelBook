@@ -43,6 +43,7 @@ const detail: ProjectDetail = {
   ],
   finishedAt: null,
   leftover: 0,
+  doubtful: 0,
 };
 
 function bridge(project: ProjectDetail | null = detail) {
@@ -168,7 +169,7 @@ describe("Project", () => {
       fixture.nativeElement.querySelector("[data-testid=start-failure]");
 
     await press();
-    expect(invoke).toHaveBeenCalledWith("run.retry", { projectId: "p1" });
+    expect(invoke).toHaveBeenCalledWith("run.retry", { projectId: "p1", which: "leftover" });
     expect(alert()?.textContent).toContain(it_IT.codes.ENGINE_BUSY);
 
     refuse = false;

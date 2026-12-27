@@ -19,7 +19,7 @@ const LETTER = String.raw`[\p{L}\p{M}\p{N}_]`;
  * Scripts that write words with nothing between them, or join a particle to
  * them. The letter beside a term says nothing there about where it ends.
  */
-const RUNS_ON =
+export const RUNS_ON =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
 
 /**

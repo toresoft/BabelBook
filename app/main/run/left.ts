@@ -1,5 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { leftInSource } from "../../../core/translate/leftover.ts";
+import { misplaced } from "../../../core/translate/misplaced.ts";
+import type { RetryKind } from "../../shared/dto.ts";
 
 export interface UnitLeft {
   unitId: string;
@@ -48,16 +50,53 @@ export function unitsLeft(db: DatabaseSync, projectId: string): UnitLeft[] {
     .map(({ unitId, raw, source }) => ({ unitId, raw, source }));
 }
 
+export interface UnitDoubted extends UnitLeft {
+  text: string;
+}
+
+/**
+ * The paragraphs whose translation looks like another one's, or like half of it.
+ *
+ * Looked for in the finished book although every answer was looked at when it
+ * came: a book translated by an earlier version never was, and one answer
+ * could not see where it met the next.
+ */
+export function unitsDoubted(db: DatabaseSync, projectId: string): UnitDoubted[] {
+  const rows = db.prepare(`
+    SELECT u.unit_id AS id, d.id AS doc, u.raw_text AS raw, u.source_text AS source,
+           -- One nobody translated stands between its neighbours all the same.
+           CASE WHEN t.outcome = 'translated' THEN t.text ELSE u.source_text END AS text,
+           p.source_language AS sourceLanguage, p.target_language AS targetLanguage
+      FROM unit u
+      JOIN project p ON p.id = u.project_id
+      JOIN project_document d ON d.id = u.document_id
+      LEFT JOIN translation t ON t.unit_id = u.id AND t.cache_key = p.cache_key
+     WHERE u.project_id = ?
+       AND coalesce(u.forced_state, u.state) IN ('translate', 'maybe-code')
+     ORDER BY d.spine_order, u.ordinal
+  `).all(projectId) as unknown as Array<{
+    id: string; doc: string; raw: string | null; source: string; text: string;
+    sourceLanguage: string | null; targetLanguage: string;
+  }>;
+  if (rows.length === 0) return [];
+
+  const doubted = misplaced(rows, rows[0]!.sourceLanguage, rows[0]!.targetLanguage);
+  return rows.filter((row) => doubted.has(row.id))
+    .map(({ id, raw, source, text }) => ({ unitId: id, raw, source, text }));
+}
+
 /**
  * The ones that can be asked for again without spoiling the rest.
  *
  * None, once the destination has changed: the book is written in the old
  * language, and these would come back in the new one.
  */
-export function unitsToRetry(db: DatabaseSync, projectId: string): string[] {
+export function unitsToRetry(db: DatabaseSync, projectId: string, which: RetryKind): string[] {
   const moved = db.prepare(`
     SELECT 1 FROM project
      WHERE id = ? AND json_extract(cache_contract, '$[3]') <> target_language
   `).get(projectId);
-  return moved === undefined ? unitsLeft(db, projectId).map((unit) => unit.unitId) : [];
+  if (moved !== undefined) return [];
+  const units = which === "leftover" ? unitsLeft(db, projectId) : unitsDoubted(db, projectId);
+  return units.map((unit) => unit.unitId);
 }

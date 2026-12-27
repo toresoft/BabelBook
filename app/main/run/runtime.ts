@@ -7,7 +7,7 @@ import { SqliteProjectStore } from "../db/store.ts";
 import { composeEpub } from "../compose.ts";
 import { classifySystemError } from "../failure.ts";
 import { priceTokens } from "../../shared/estimate.ts";
-import type { Events } from "../../shared/channels.ts";
+import type { Events, RetryKind } from "../../shared/channels.ts";
 import type {
   BackendSpec, EngineHandle, EngineMessage, RunConfig, RunSummary,
 } from "../../shared/run.ts";
@@ -658,18 +658,19 @@ export function makeRunRuntime(deps: RunRuntimeDeps): RunRuntime {
     },
 
     /**
-     * The paragraphs a finished book was left without, asked for once more.
+     * The paragraphs a finished book was left without, asked for once more —
+     * or the ones it has and that look like somebody else's.
      *
      * Only where the machine accepts a revision. `revise` has an answer for a
      * stopped book too — drop the rows and leave it stopped — and that is not
      * what pressing this means.
      */
-    async retry(projectId): Promise<void> {
+    async retry(projectId, which): Promise<void> {
       const { state, allows } = machineHost(projectId);
       if (activeId === projectId) throw new RunRefusedError("ALREADY_RUNNING");
       if (!allows.includes("REVISE")) throw new RunRefusedError(`RUN_STATE_${state.toUpperCase()}`);
 
-      const left = unitsToRetry(db, projectId);
+      const left = unitsToRetry(db, projectId, which);
       if (left.length === 0) throw new RunRefusedError("NOTHING_LEFT");
       await this.revise(projectId, left, () => undefined);
     },
@@ -747,7 +748,7 @@ export interface RunRuntime {
   /** Applies `decide`, drops the named translations, and has them done again. */
   revise<T>(projectId: string, unitIds: string[], decide: () => T): Promise<T>;
   /** Asks again for the paragraphs a finished book still has in the original. */
-  retry(projectId: string): Promise<void>;
+  retry(projectId: string, which: RetryKind): Promise<void>;
   pause(projectId: string): Promise<void>;
   approve(projectId: string, gate: "terms" | "code"): Promise<void>;
   /** Pauses what runs, kills the engine, and answers when both are done. */

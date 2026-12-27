@@ -120,7 +120,11 @@
     "leftover": "Non tutto è stato tradotto",
     "leftoverBody": "Paragrafi rimasti in originale: {{count}}. Il report dice quali.",
     "leftoverHint": "Riprovando si paga solo per questi: il resto del libro non cambia.",
-    "retry": "Riprova a tradurli"
+    "retry": "Riprova a tradurli",
+    "doubtful": "Traduzioni da ricontrollare",
+    "doubtfulBody": "Paragrafi che sembrano incompleti, o finiti al posto di un altro: {{count}}. Il report li mostra accanto all'originale.",
+    "doubtfulHint": "Richiedendoli si paga solo per questi: il resto del libro non cambia.",
+    "retryDoubtful": "Richiedi questi paragrafi"
   },
   "phaseCounts": {
     "analyze": "{{done}} di {{total}}",
@@ -392,6 +396,9 @@
     "declarationsLead": "Comportamenti corretti, dichiarati perché tu li sappia.",
     "times": "{{count}} volte",
     "moreUntouched": "E altre {{count}}: sono nella scheda Unità, sotto «Non ricomponibile».",
+    "doubtful": "Da ricontrollare",
+    "doubtfulLead": "La traduzione è molto più corta o più lunga dell'originale, oppure ripete quella accanto: può mancarne un pezzo, o essere finita al posto di un'altra.",
+    "moreDoubtful": "E altri {{count}}.",
     "invariants": "Controlli strutturali",
     "invariantsPassed": "{{count}} controlli superati.",
     "notComposed": "Il libro non è ancora stato composto: nessun controllo è stato eseguito.",

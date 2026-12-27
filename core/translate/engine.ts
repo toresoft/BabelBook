@@ -99,6 +99,7 @@ export async function translateChunk(input: ChunkInput): Promise<ChunkOutcome> {
 
   let pending = input.chunk.units;
   let rejections: Rejection[] = [];
+  let doubtful = new Map<string, string>();
   let attempts = 0;
   let tokensIn = 0;
   let tokensOut = 0;
@@ -181,8 +182,15 @@ export async function translateChunk(input: ChunkInput): Promise<ChunkOutcome> {
     }
 
     rejections = validation.rejections;
+    doubtful = validation.doubtful;
     pending = pending.filter((unit) => !translated.has(unit.id));
   }
+
+  // Asked every time it could be and answered the same way: a text we only
+  // doubted is the translation. The book is looked over again when it is
+  // finished, and whoever reads it is told which paragraphs these are.
+  for (const [unitId, text] of doubtful) translated.set(unitId, text);
+  pending = pending.filter((unit) => !translated.has(unit.id));
 
   const reasonFor = (unitId: string) =>
     rejections.find((rejection) => rejection.unitId === unitId)?.code ?? "exhausted";

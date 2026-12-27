@@ -5,7 +5,7 @@ import { measureAdherence } from "../../../core/translate/terms.ts";
 import { consistencyOf, type ConsistencyPair } from "../../../core/translate/reconcile.ts";
 import type { Adherence, ObservedLine, ObservedSummary, Report, ReportLine } from "../../shared/dto.ts";
 import type { ComposeResult } from "../compose.ts";
-import { unitsLeft } from "../run/left.ts";
+import { unitsDoubted, unitsLeft } from "../run/left.ts";
 import { displayText } from "../units/display.ts";
 
 export type { Report, ReportLine } from "../../shared/dto.ts";
@@ -14,6 +14,8 @@ export type { Report, ReportLine } from "../../shared/dto.ts";
 const IDENTICAL_WARNING = 0.05;
 /** Enough to recognise a pattern, few enough not to be a second copy of the log. */
 const SAMPLES = 5;
+/** These are read one by one against the original, and come in runs. */
+const DOUBTFUL_SAMPLES = 20;
 
 interface EventRow {
   code: string;
@@ -97,6 +99,20 @@ function leftBehind(db: DatabaseSync, projectId: string): ReportLine[] {
       unitId: unit.unitId, text: displayText(unit.raw, unit.source),
     })),
   }];
+}
+
+/** The translations worth a second look, each beside what it should be saying. */
+function doubtfulOf(db: DatabaseSync, projectId: string): Report["doubtful"] {
+  const units = unitsDoubted(db, projectId);
+  return {
+    count: units.length,
+    samples: units.slice(0, DOUBTFUL_SAMPLES).map((unit) => ({
+      unitId: unit.unitId,
+      source: displayText(unit.raw, unit.source),
+      // Its markup is numbered for the model, and means nothing to a reader.
+      text: unit.text.replace(/<\/?\d+\/?>/g, "").trim(),
+    })),
+  };
 }
 
 function composeResult(db: DatabaseSync, projectId: string): ComposeResult | null {
@@ -294,6 +310,7 @@ export function buildReport(db: DatabaseSync, projectId: string, runId: string):
     identicalWarning: translated > 0 && identical / translated > IDENTICAL_WARNING,
     degradations,
     declarations: [...lines(db, runId, false), ...evened(compose)],
+    doubtful: doubtfulOf(db, projectId),
     invariants: compose?.invariants ?? [],
     epubcheck: {
       ran: compose?.epubcheck.ran ?? false,

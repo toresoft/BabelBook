@@ -47,7 +47,7 @@ async function finished(backend: LlmBackend = obedient()) {
       title: name, language: "en",
       documents: [{
         path: "OEBPS/c1.xhtml",
-        xhtml: "<p>They reached the creek.</p><p>The hills were quiet.</p><p>A creek again.</p>",
+        xhtml: "<p>They reached the creek.</p><p>The hills were quiet all day.</p><p>A creek again.</p>",
       }],
     }));
     const { id } = await createProject(db, dir, {
@@ -134,7 +134,7 @@ describe("a term changed in a finished book", () => {
     const text = await chapter(db, id);
     expect(text).toContain("They reached the torrente.");
     expect(text).toContain("A torrente again.");
-    expect(text).toContain("PRIMA The hills were quiet.");
+    expect(text).toContain("PRIMA The hills were quiet all day.");
     expect(runtime.active).toBeNull();
   });
 
@@ -282,12 +282,12 @@ describe("the paragraphs a finished book was left without", () => {
     const { db, id, runtime, engine, left } = await incomplete();
     expect(projectDetail(db, id)!.leftover).toBe(1);
 
-    await runtime.retry(id);
+    await runtime.retry(id, "leftover");
     await vi.waitFor(() => expect(stateOf(db, id)).toBe("done"));
 
     expect(engine.asked).toEqual([left.id]);
     const text = await chapter(db, id);
-    expect(text).toContain("[FAKE] The hills were quiet.");
+    expect(text).toContain("[FAKE] The hills were quiet all day.");
     expect(text).toContain("PRIMA They reached the creek.");
     expect(projectDetail(db, id)!.leftover).toBe(0);
     expect(latestReport(db, id)).toMatchObject({ status: "complete", degradations: [] });
@@ -301,19 +301,35 @@ describe("the paragraphs a finished book was left without", () => {
     };
     const { db, id, runtime, engine, left } = await incomplete(mute);
 
-    await runtime.retry(id);
+    await runtime.retry(id, "leftover");
     await vi.waitFor(() => expect(runtime.active).toBeNull());
 
     expect(new Set(engine.asked)).toEqual(new Set([left.id]));
     expect(stateOf(db, id)).toBe("incomplete");
     expect(projectDetail(db, id)!.leftover).toBe(1);
-    expect(await chapter(db, id)).toContain("The hills were quiet.");
+    expect(await chapter(db, id)).toContain("The hills were quiet all day.");
+  });
+
+  it("are not the ones that only look wrong, which have a button of their own", async () => {
+    const { db, id, runtime, engine, units } = await finished();
+    db.prepare(`
+      UPDATE translation SET text = 'x'
+       WHERE unit_id = (SELECT id FROM unit WHERE project_id = ? AND unit_id = ?)
+    `).run(id, units[1]!.id);
+    expect(projectDetail(db, id)).toMatchObject({ leftover: 0, doubtful: 1 });
+    await expect(runtime.retry(id, "leftover")).rejects.toMatchObject({ code: "NOTHING_LEFT" });
+
+    await runtime.retry(id, "doubtful");
+    await vi.waitFor(() => expect(stateOf(db, id)).toBe("done"));
+
+    expect(engine.asked).toEqual([units[1]!.id]);
+    expect(projectDetail(db, id)!.doubtful).toBe(0);
   });
 
   it("are refused by name when there are none", async () => {
     const { db, id, runtime, engine } = await finished();
 
-    await expect(runtime.retry(id)).rejects.toMatchObject({ code: "NOTHING_LEFT" });
+    await expect(runtime.retry(id, "leftover")).rejects.toMatchObject({ code: "NOTHING_LEFT" });
 
     expect(stateOf(db, id)).toBe("done");
     expect(engine.started).toEqual([]);
@@ -323,8 +339,8 @@ describe("the paragraphs a finished book was left without", () => {
   it("are not touched in a book that is merely stopped", async () => {
     const { db, id, runtime, engine, units } = await incomplete();
     engine.hold(true);
-    await runtime.retry(id);
-    await expect(runtime.retry(id)).rejects.toMatchObject({ code: "ALREADY_RUNNING" });
+    await runtime.retry(id, "leftover");
+    await expect(runtime.retry(id, "leftover")).rejects.toMatchObject({ code: "ALREADY_RUNNING" });
     await runtime.pause(id);
     db.prepare(`
       UPDATE translation SET outcome = 'fell-back'
@@ -332,7 +348,7 @@ describe("the paragraphs a finished book was left without", () => {
     `).run(id, units[0]!.id);
     const before = held(db, id);
 
-    await expect(runtime.retry(id)).rejects.toMatchObject({ code: "RUN_STATE_PAUSED" });
+    await expect(runtime.retry(id, "leftover")).rejects.toMatchObject({ code: "RUN_STATE_PAUSED" });
 
     expect(held(db, id)).toBe(before);
     expect(stateOf(db, id)).toBe("paused");

@@ -62,6 +62,26 @@
       </ul>
     </section>
 
+    @if (found.doubtful.count > 0) {
+      <section class="report__block" data-testid="doubtful">
+        <h3>{{ t('report.doubtful') }}</h3>
+        <p class="report__none">{{ t('report.doubtfulLead') }}</p>
+        <ul>
+          @for (unit of found.doubtful.samples; track unit.unitId) {
+            <li>
+              <p class="report__original">{{ unit.source }} <span class="report__details">{{ unit.unitId }}</span></p>
+              <p class="report__rendered">{{ unit.text }}</p>
+            </li>
+          }
+        </ul>
+        @if (found.doubtful.count > found.doubtful.samples.length) {
+          <p class="report__none">
+            {{ t('report.moreDoubtful', { count: found.doubtful.count - found.doubtful.samples.length }) }}
+          </p>
+        }
+      </section>
+    }
+
     <section class="report__block">
       <h3>{{ t('report.declarations') }}</h3>
       <p class="report__none">{{ t('report.declarationsLead') }}</p>

@@ -3,7 +3,7 @@ import type {
   InvalidationPreview, LogLine, ProjectSummary,
   Provider, ProviderInput, ProviderModel, ProviderPatch, ProviderPreset,
   RunPhase, Settings, TermRow,
-  TermRule, ProjectDetail, Report, UnitQuery, UnitRow, UpdateProjectRequest, VerifyOutcome, LocalRuntime,
+  TermRule, ProjectDetail, Report, RetryKind, UnitQuery, UnitRow, UpdateProjectRequest, VerifyOutcome, LocalRuntime,
 } from "./dto.ts";
 import type { Bucket } from "./buckets.ts";
 
@@ -13,7 +13,7 @@ export type {
   InvalidationPreview, LogLine,
   ProjectSummary, Provider, ProviderInput, ProviderModel, ProviderPatch, ProviderPreset,
   ReasoningLevel, RunPhase,
-  Settings, ProjectDetail, Report, ReportLine, TermRow, TermRule, UnitQuery, UnitRow,
+  Settings, ProjectDetail, Report, ReportLine, RetryKind, TermRow, TermRule, UnitQuery, UnitRow,
   UpdateProjectRequest, VerifyOutcome, LocalRuntime,
 } from "./dto.ts";
 
@@ -101,7 +101,7 @@ export interface Invocations {
   };
   "run.start": { req: { projectId: string }; res: void };
   /** The paragraphs a finished book still has in the original, asked for again. */
-  "run.retry": { req: { projectId: string }; res: void };
+  "run.retry": { req: { projectId: string; which: RetryKind }; res: void };
   "run.pause": { req: { projectId: string }; res: void };
   "run.approve": { req: { projectId: string; gate: "terms" | "code" }; res: void };
   /** The last run's log: the states the project lived through, beside the events its engine reported. */

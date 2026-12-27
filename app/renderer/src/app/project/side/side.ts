@@ -2,7 +2,7 @@ import {
   ChangeDetectionStrategy, Component, computed, effect, inject, input, OnDestroy, output, signal,
 } from "@angular/core";
 import { TranslocoDirective, TranslocoService } from "@jsverse/transloco";
-import type { IpcFailure, LogLine, ProjectDetail } from "../../../../../shared/dto.js";
+import type { IpcFailure, LogLine, ProjectDetail, RetryKind } from "../../../../../shared/dto.js";
 import { sameLanguage } from "../../../../../shared/languages.js";
 import { IpcService } from "../../core/ipc.service";
 import { between, spell } from "../../core/durations";
@@ -17,7 +17,7 @@ const ACTION_TESTIDS = { START: "project-start", PAUSE: "project-pause" } as con
 
 /** One card of the things worth knowing before spending. */
 interface AlertCard {
-  kind: "stopped" | "leftover" | "language" | "layout" | "overlays" | "description";
+  kind: "stopped" | "leftover" | "doubtful" | "language" | "layout" | "overlays" | "description";
   testid: string;
   tone: "danger" | "warning" | "muted";
 }
@@ -25,6 +25,7 @@ interface AlertCard {
 /** The card's title, keyed by catalogue; the stopped card carries two, by state. */
 const ALERT_TITLES: Record<Exclude<AlertCard["kind"], "stopped">, string> = {
   leftover: "alerts.leftover",
+  doubtful: "alerts.doubtful",
   language: "alerts.sameLanguage",
   layout: "alerts.layout",
   overlays: "alerts.overlays",
@@ -62,8 +63,8 @@ export class Side implements OnDestroy {
   readonly downloading = input(false);
 
   readonly start = output<void>();
-  /** Asks again for the paragraphs a finished book was left without. */
-  readonly retry = output<void>();
+  /** Asks again for the paragraphs a finished book was left without, or has in doubt. */
+  readonly retry = output<RetryKind>();
   readonly pause = output<void>();
   readonly download = output<void>();
   readonly remove = output<void>();
@@ -168,6 +169,7 @@ export class Side implements OnDestroy {
     // On a finished book too: one composed before the check existed says it is
     // done with whole pages still in the original.
     if (found.leftover > 0) cards.push({ kind: "leftover", testid: "alert-leftover", tone: "warning" });
+    if (found.doubtful > 0) cards.push({ kind: "doubtful", testid: "alert-doubtful", tone: "warning" });
     if (sameLanguage(found.sourceLanguage, found.targetLanguage)) {
       cards.push({ kind: "language", testid: "alert-language", tone: "warning" });
     }
@@ -199,6 +201,9 @@ export class Side implements OnDestroy {
     if (card.kind === "leftover") {
       return this.#transloco.translate("alerts.leftoverBody", { count: this.project().leftover });
     }
+    if (card.kind === "doubtful") {
+      return this.#transloco.translate("alerts.doubtfulBody", { count: this.project().doubtful });
+    }
     if (card.kind === "language") return this.#transloco.translate("project.sameLanguage");
     if (card.kind === "layout") return this.#transloco.translate("project.fixedLayout");
     if (card.kind === "overlays") return this.#transloco.translate("overlays.warning");
@@ -210,6 +215,7 @@ export class Side implements OnDestroy {
   /** What to do next, which is the whole point of classifying. */
   hintOf(card: AlertCard): string | null {
     if (card.kind === "leftover") return this.#transloco.translate("alerts.leftoverHint");
+    if (card.kind === "doubtful") return this.#transloco.translate("alerts.doubtfulHint");
     if (card.kind !== "stopped") return null;
     const failure = this.#stopped();
     return failure === null ? null : tell(this.#transloco, failure).hint;

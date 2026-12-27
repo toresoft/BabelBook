@@ -83,6 +83,52 @@ describe("translateChunk", () => {
   });
 
   /** The levels hold whichever way the answer travelled. */
+  const LONG = "A modern backup system should be automatic, comprehensive, versioned and tested.";
+
+  it("asks again for a translation too short to be the whole paragraph, and says so", async () => {
+    const whole = "Un sistema di backup moderno dovrebbe essere automatico, completo, versionato e verificato.";
+    const backend = new FakeBackend([
+      ok("[u:c1.xhtml#1]\nUn sistema di backup.\n[u:c1.xhtml#2]\nPoi uscì.", 2),
+      ok(`[u:c1.xhtml#1]\n${whole}`, 1),
+    ]);
+    const out = await translateChunk({
+      chunk: chunk([unit(1, LONG), unit(2, "Then he left.")]), terms: [], backend,
+    });
+
+    expect(backend.prompts[1]).toContain("c1.xhtml#1: misplaced");
+    expect(backend.prompts[1]).not.toContain("Then he left.");
+    expect(out.translated.get("c1.xhtml#1")).toBe(whole);
+  });
+
+  /**
+   * Three answers of one mind are an answer. A paragraph put back into its own
+   * language because we doubted a good translation of it would be our mistake,
+   * in the middle of the page.
+   */
+  it("keeps a translation it doubts when the model stands by it", async () => {
+    const backend = new FakeBackend(() => ({
+      text: ok("[u:c1.xhtml#1]\nUn sistema di backup.", 1),
+      tokensIn: 0, tokensOut: 0, reasoningTokens: 0, finishReason: "stop" as const,
+    }));
+    const out = await translateChunk({ chunk: chunk([unit(1, LONG)]), terms: [], backend });
+
+    expect(out.attempts).toBe(3);
+    expect(out.translated.get("c1.xhtml#1")).toBe("Un sistema di backup.");
+    expect(out.fellBack).toEqual([]);
+  });
+
+  /** Cut short is not doubted, it is known: the budget ran out in the middle of it. */
+  it("does not keep one that stopped because the answer did", async () => {
+    const backend = new FakeBackend(() => ({
+      text: `UNITS 1\n[u:c1.xhtml#1]\nUn sistema di`,
+      tokensIn: 0, tokensOut: 0, reasoningTokens: 0, finishReason: "length" as const,
+    }));
+    const out = await translateChunk({ chunk: chunk([unit(1, LONG)]), terms: [], backend });
+
+    expect(out.translated.size).toBe(0);
+    expect(out.fellBack).toEqual([{ unitId: "c1.xhtml#1", reason: "cut-short" }]);
+  });
+
   it("holds a schema answer to the same levels", async () => {
     const backend = new FakeBackend(
       [JSON.stringify({ units: [{ id: "c1.xhtml#1", text: "步骤四：遵守法规与隐私" }] }),
@@ -217,7 +263,7 @@ describe("translateChunk", () => {
         : { text: ok("[u:c1.xhtml#2]\nDue", 1), tokensIn: 1, tokensOut: 1, reasoningTokens: 0, finishReason: "stop" as const });
 
     const out = await translateChunk({ chunk: chunk([unit(1, "One"), unit(2, "Two")]), terms: [], backend });
-    expect(out.translated.size).toBe(2);
+    expect(Object.fromEntries(out.translated)).toEqual({ "c1.xhtml#1": "Uno", "c1.xhtml#2": "Due" });
   });
 
   it("counts the tokens every attempt cost, not only the last", async () => {
@@ -501,8 +547,9 @@ describe("translateUnits and the registry of observed renderings", () => {
 });
 
 describe("translateUnits and the model's window", () => {
+  // As long as what was asked: two letters for a thousand would be asked again.
   const answer = (ids: number[]) =>
-    ok(ids.map((n) => `[u:c1.xhtml#${n}]\nT${n}`).join("\n"), ids.length);
+    ok(ids.map((n) => `[u:c1.xhtml#${n}]\n${"y".repeat(1000)}${n}`).join("\n"), ids.length);
   const base = (units: TranslationUnit[]) => ({
     units, store: new FakeStore(units), progress: { report() {} }, cacheKey: "k1",
     sourceLanguage: "en", targetLanguage: "it", concurrency: 1,

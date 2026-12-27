@@ -319,8 +319,8 @@ fine il progetto è `ready`.
    indipendentemente dal gate dei termini.
 8. **Traduzione unità** — pianificazione in gruppi con finestra di contesto
    (blocchi precedenti e successivi), invio, validazione della risposta su
-   cinque livelli — struttura, estrazione, decodifica, insieme esatto degli id,
-   segnaposto — e ritentativo mirato che rimanda solo le unità rifiutate con la
+   otto livelli — struttura, estrazione, decodifica, insieme esatto degli id,
+   segnaposto, alfabeto, testo rimasto uguale, testo fuori posto — e ritentativo mirato che rimanda solo le unità rifiutate con la
    diagnosi. Ogni unità confermata viene scritta subito: è questo che rende la
    pausa gratuita. Si rifiuta anche la prosa tornata identica all'originale,
    riconosciuta dalle parole piccole della lingua di partenza; nomi, titoli,
@@ -390,6 +390,14 @@ lo leggono lo stato del libro, il Report e la colonna laterale. Da lì un libro
 finito li richiede di nuovo, loro soltanto e sotto la chiave che ha già; quando
 non ne resta nessuno il libro è `done`. Se nel frattempo è cambiata la lingua di
 destinazione non si offre: tornerebbero in un'altra lingua.
+
+Una traduzione molto più corta o più lunga dell'originale, o che ripete quella
+accanto, è un sospetto e non un errore (`misplaced.ts`). Durante il run si
+richiede come un'unità rifiutata, ma se torna uguale si tiene: è meglio
+dell'originale. A libro scritto si conta di nuovo, il Report mostra i due testi
+affiancati e la colonna laterale offre di richiederli. Lo stato del libro non
+cambia. Si confrontano solo lingue scritte in alfabeti simili, perché altrove la
+lunghezza non dice nulla.
 
 Una superficie che l'autore ha marcato `translate="no"` **non** è una
 degradazione: si dichiara e basta.

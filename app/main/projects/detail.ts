@@ -135,7 +135,8 @@ export function projectDetail(db: DatabaseSync, projectId: string): ProjectDetai
       : "off",
     createdAt: row.created_at,
     actions,
-    leftover: actions.includes("REVISE") ? unitsToRetry(db, projectId).length : 0,
+    leftover: actions.includes("REVISE") ? unitsToRetry(db, projectId, "leftover").length : 0,
+    doubtful: actions.includes("REVISE") ? unitsToRetry(db, projectId, "doubtful").length : 0,
     tokens: { in: Number(row.tokens_in), out: Number(row.tokens_out), reasoning: Number(row.tokens_reasoning) },
     // The subquery yields null when any run is unpriced, which is the only
     // honest thing to show then: not a smaller number that reads like a total.

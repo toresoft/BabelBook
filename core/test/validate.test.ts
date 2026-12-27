@@ -65,6 +65,29 @@ describe("validate", () => {
     expect(result.rejections).toEqual([]);
   });
 
+  /**
+   * The answer level 4 was written against and could not see: every id is
+   * right, and every text belongs to the paragraph after it.
+   */
+  it("level 8: rejects texts that landed on the paragraph beside their own", () => {
+    const units = [
+      unit(1, "Backup Systems That Actually Work"),
+      unit(2, "A modern backup system should be automatic, comprehensive, versioned and tested."),
+      unit(3, "Keep three copies of everything you would be sorry to lose."),
+    ];
+    const answer = "UNITS 3\n"
+      + "[u:c1.xhtml#1]\nUn sistema di backup moderno dovrebbe essere automatico, completo, versionato e verificato.\n"
+      + "[u:c1.xhtml#2]\nUn sistema di backup moderno dovrebbe essere automatico, completo, versionato e provato.\n"
+      + "[u:c1.xhtml#3]\nTieni tre copie di tutto quello che ti dispiacerebbe perdere.\nEND";
+    const result = validate(answer, units, "stop", "it", "text", "en");
+
+    expect(result.rejections.map(({ unitId, code }) => [unitId, code]))
+      .toEqual([["c1.xhtml#1", "misplaced"], ["c1.xhtml#2", "misplaced"]]);
+    expect([...result.accepted.keys()]).toEqual(["c1.xhtml#3"]);
+    // Kept aside: what is doubted is not known to be wrong.
+    expect(result.doubtful.get("c1.xhtml#2")).toContain("provato");
+  });
+
   it("accepts a well formed answer", () => {
     const result = validate("UNITS 2\n[u:c1.xhtml#1]\nUno\n[u:c1.xhtml#2]\nDue\nEND", two, "stop", "it", "text");
 
@@ -148,6 +171,17 @@ describe("validate", () => {
 
     expect(result.truncated).toBe(true);
     expect(result.accepted.get("c1.xhtml#1")).toBe("Uno");
+  });
+
+  /** It was being written when the budget ran out: half of it is not a translation. */
+  it("does not take the unit the answer stopped in the middle of", () => {
+    const cut = validate("UNITS 2\n[u:c1.xhtml#1]\nUno\n[u:c1.xhtml#2]\nDu", two, "length", "it", "text");
+    expect(cut.accepted.has("c1.xhtml#2")).toBe(false);
+    expect(cut.rejections).toEqual([expect.objectContaining({ unitId: "c1.xhtml#2", code: "cut-short" })]);
+
+    // The terminator is there: whatever ran out afterwards was not the translation.
+    const whole = validate("UNITS 2\n[u:c1.xhtml#1]\nUno\n[u:c1.xhtml#2]\nDue\nEND\nI hope", two, "length", "it", "text");
+    expect(whole.accepted.get("c1.xhtml#2")).toBe("Due");
   });
 
   it("does not call an answer truncated when it finished and terminated", () => {

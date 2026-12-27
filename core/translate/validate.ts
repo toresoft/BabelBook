@@ -1,6 +1,7 @@
 import type { TranslationUnit } from "../epub/index.ts";
 import { languageName } from "./instructions.ts";
 import { leftInSource } from "./leftover.ts";
+import { misplaced, type Misplacement } from "./misplaced.ts";
 import type { Declaration } from "./observed.ts";
 import { parseSchemaResponse } from "./schema.ts";
 import { foreignScript } from "./script.ts";
@@ -9,6 +10,7 @@ import { parseResponse } from "./wire.ts";
 export type RejectionCode =
   | "no-structure"          // level 1: no header, nothing to read
   | "count-mismatch"        // level 2: fewer or more units than declared
+  | "cut-short"             // level 2: the budget ran out in the middle of this one
   | "empty-text"            // level 3: a unit came back with nothing in it
   | "marker-residue"        // level 3: a protocol marker inside a translation
   | "unknown-id"            // level 4: an id nobody asked for
@@ -16,7 +18,8 @@ export type RejectionCode =
   | "missing-id"            // level 4: a requested unit never came back
   | "placeholder-mismatch"  // level 5: the markup did not survive
   | "wrong-script"          // level 6: answered in a language nobody asked for
-  | "untranslated";         // level 7: a sentence handed back as it was
+  | "untranslated"          // level 7: a sentence handed back as it was
+  | "misplaced";            // level 8: it reads like another unit's translation
 
 export interface Rejection {
   /** Null when the fault is the answer's as a whole. */
@@ -26,8 +29,15 @@ export interface Rejection {
 }
 
 export interface Validation {
-  /** Unit id to translated text, for everything that passed all seven levels. */
+  /** Unit id to translated text, for everything that passed all eight levels. */
   accepted: Map<string, string>;
+  /**
+   * What level 8 turned away, as it came.
+   *
+   * The other levels know what they refuse is wrong; this one doubts. Whoever
+   * asks again may be told the same thing, and has to be able to believe it.
+   */
+  doubtful: Map<string, string>;
   rejections: Rejection[];
   /** The answer stopped because it ran out of output budget. */
   truncated: boolean;
@@ -42,6 +52,16 @@ export interface Validation {
    */
   names: Declaration[];
 }
+
+/** What the next attempt is told about each kind of doubt. */
+const DOUBTS: Record<Misplacement, string> = {
+  length: "its length is not that of a translation of this unit:"
+    + " translate the whole of this unit, and nothing that belongs to another",
+  twin: "it says the same as the unit next to it, whose source says something else:"
+    + " translate each unit from its own source",
+  between: "the units around it came back in each other's place:"
+    + " translate each unit from its own source",
+};
 
 const MARKER_RESIDUE = /\[u:[^\]]+\]/;
 
@@ -83,7 +103,7 @@ function placeholdersSurvived(source: string, translated: string): string | null
 }
 
 /**
- * A chunk's answer, held to seven levels.
+ * A chunk's answer, held to eight levels.
  *
  * Each level stops what it catches and keeps everything else: a retry that
  * resent the whole chunk would pay again for units that were already right,
@@ -99,6 +119,10 @@ function placeholdersSurvived(source: string, translated: string): string | null
  *
  * Level 7 is the same lesson learnt again: an answer in no other language at
  * all has the right shape and the right script.
+ *
+ * Level 8 is what level 4 cannot do: the ids were right, and each paragraph
+ * said what the next one says. It looks at the units together, because one
+ * that is out of place is only strange beside its neighbours.
  */
 export function validate(
   raw: string,
@@ -118,6 +142,7 @@ export function validate(
   if (parsed.declared === null) {
     return {
       accepted: new Map(),
+      doubtful: new Map(),
       rejections: [{
         unitId: null,
         code: "no-structure",
@@ -145,6 +170,9 @@ export function validate(
   }
 
   const accepted = new Map<string, string>();
+  // An answer without its end stopped inside the unit it was writing. What is
+  // there of it reads well and is missing its second half.
+  const cut = truncated && !parsed.terminated ? parsed.lines.at(-1) : undefined;
 
   for (const line of parsed.lines) {
     const unit = wanted.get(line.unitId);
@@ -162,6 +190,13 @@ export function validate(
           unitId: line.unitId, code: "duplicate-id", detail: "answered more than once",
         });
       }
+      continue;
+    }
+
+    if (line === cut) {
+      rejections.push({
+        unitId: line.unitId, code: "cut-short", detail: "the answer ran out before the end of it",
+      });
       continue;
     }
 
@@ -211,6 +246,17 @@ export function validate(
     accepted.set(line.unitId, line.text);
   }
 
+  // Level 8 — the right text in the right place. Read in the order of the
+  // book, whatever the order of the answer.
+  const doubtful = new Map<string, string>();
+  const run = requested.filter((unit) => accepted.has(unit.id))
+    .map(({ id, doc, source }) => ({ id, doc, source, text: accepted.get(id)! }));
+  for (const [unitId, why] of misplaced(run, sourceLanguage, targetLanguage)) {
+    doubtful.set(unitId, accepted.get(unitId)!);
+    accepted.delete(unitId);
+    rejections.push({ unitId, code: "misplaced", detail: DOUBTS[why] });
+  }
+
   // Level 4, the other direction: what was asked for and never came back.
   // A truncated answer explains its own gaps, and reporting them as missing
   // would drown the one fact that matters — that the budget ran out.
@@ -222,5 +268,5 @@ export function validate(
     }
   }
 
-  return { accepted, rejections, truncated, names: parsed.names };
+  return { accepted, doubtful, rejections, truncated, names: parsed.names };
 }

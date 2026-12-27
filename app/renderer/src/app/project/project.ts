@@ -3,7 +3,7 @@ import {
 } from "@angular/core";
 import { Router, RouterLink } from "@angular/router";
 import { TranslocoDirective, TranslocoService } from "@jsverse/transloco";
-import { RUN_PHASES, type ProjectDetail, type RunPhase } from "../../../../shared/dto.js";
+import { RUN_PHASES, type ProjectDetail, type RetryKind, type RunPhase } from "../../../../shared/dto.js";
 import { tell, type Told } from "../core/failure";
 import { IpcService } from "../core/ipc.service";
 import { mayStart } from "../core/start";
@@ -213,11 +213,11 @@ export class Project implements OnDestroy {
     await this.reload();
   }
 
-  /** The paragraphs a finished book was left without, and nothing else of it. */
-  async retry(): Promise<void> {
+  /** The paragraphs a finished book was left without, or has in doubt, and nothing else of it. */
+  async retry(which: RetryKind): Promise<void> {
     this.startFailure.set(null);
     try {
-      await this.#ipc.invoke("run.retry", { projectId: this.id() });
+      await this.#ipc.invoke("run.retry", { projectId: this.id(), which });
     } catch (error) {
       this.refused(error);
     }

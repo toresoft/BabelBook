@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { loadMigrations, migrate, openDatabase } from "../main/db/open.ts";
 import { projectDetail } from "../main/projects/detail.ts";
 import { buildReport } from "../main/report/build.ts";
-import { unitsLeft, unitsToRetry } from "../main/run/left.ts";
+import { unitsDoubted, unitsLeft, unitsToRetry } from "../main/run/left.ts";
 
 const ENGLISH = "They walked along the river and did not say a word to each other until it was dark.";
 
@@ -45,7 +45,7 @@ function book(rows: Row[], state = "incomplete"): DatabaseSync {
   return db;
 }
 
-const done: Row = { id: "done", text: "Camminarono lungo il fiume.", outcome: "translated" };
+const done: Row = { id: "done", text: "Camminarono lungo il fiume senza dirsi una parola finché non fu buio.", outcome: "translated" };
 
 /**
  * One answer to one question — which paragraphs of a finished book are still
@@ -92,10 +92,10 @@ describe("the paragraphs a finished book was left without", () => {
   /** Asked again they would come back in the other language, in the middle of the book. */
   it("cannot be retried once the book's own destination has changed", () => {
     const db = book([{ id: "fell", outcome: "fell-back" }]);
-    expect(unitsToRetry(db, "p1")).toEqual(["fell"]);
+    expect(unitsToRetry(db, "p1", "leftover")).toEqual(["fell"]);
 
     db.exec("UPDATE project SET target_language = 'fr'");
-    expect(unitsToRetry(db, "p1")).toEqual([]);
+    expect(unitsToRetry(db, "p1", "leftover")).toEqual([]);
     expect(unitsLeft(db, "p1")).toHaveLength(1);
   });
 
@@ -127,5 +127,48 @@ describe("the paragraphs a finished book was left without", () => {
     const report = buildReport(db, "p1", "r1");
     expect(report.degradations).toEqual([]);
     expect(report.status).toBe("complete");
+  });
+});
+
+/**
+ * Production break: one answer moved twenty-five paragraphs of a manual by a
+ * place, every one of them in good Italian, and the book was called complete.
+ */
+describe("the paragraphs whose translation does not look like theirs", () => {
+  const LONG = "A modern backup system should be automatic, comprehensive, versioned and tested.";
+  const CUT = "Un sistema di backup.";
+  const cut: Row = { id: "cut", source: LONG, text: CUT, outcome: "translated" };
+
+  it("are found in the book as it stands, with both texts", () => {
+    const db = book([done, cut, { id: "fell", source: LONG, outcome: "fell-back" }], "done");
+
+    expect(unitsDoubted(db, "p1")).toEqual([{ unitId: "cut", raw: LONG, source: LONG, text: CUT }]);
+  });
+
+  it("are not looked for under a key the book no longer answers to", () => {
+    expect(unitsDoubted(book([done, { ...cut, key: "k0" }], "done"), "p1")).toEqual([]);
+  });
+
+  /** Doubted is not known: a book is not short of a paragraph for our suspicion. */
+  it("are shown in the report and do not make the book incomplete", () => {
+    const report = buildReport(book([done, { ...cut, text: "Un <0>sistema</0> di backup." }], "done"), "p1", "r1");
+
+    expect(report.doubtful).toEqual({
+      count: 1, samples: [{ unitId: "cut", source: LONG, text: CUT }],
+    });
+    expect(report.degradations).toEqual([]);
+    expect(report.status).toBe("complete");
+    expect(buildReport(book([done], "done"), "p1", "r1").doubtful).toEqual({ count: 0, samples: [] });
+  });
+
+  it("can be asked for again wherever the ones left behind can", () => {
+    const db = book([done, cut, { id: "fell", outcome: "fell-back" }]);
+    expect(unitsToRetry(db, "p1", "doubtful")).toEqual(["cut"]);
+    expect(unitsToRetry(db, "p1", "leftover")).toEqual(["fell"]);
+    expect(projectDetail(db, "p1")).toMatchObject({ doubtful: 1, leftover: 1 });
+
+    db.exec("UPDATE project SET target_language = 'fr'");
+    expect(unitsToRetry(db, "p1", "doubtful")).toEqual([]);
+    expect(projectDetail(book([done, cut], "paused"), "p1")!.doubtful).toBe(0);
   });
 });

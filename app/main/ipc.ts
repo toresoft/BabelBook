@@ -4,7 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 import {
   DEFAULT_SETTINGS, EVENTS, INVOCATIONS,
   type CatalogEntry, type CatalogState, type ConfirmKind, type Events, type Handlers,
-  type LocalRuntime, type ProviderModel, type Settings, type VerifyOutcome,
+  type LocalRuntime, type ProviderModel, type RetryKind, type Settings, type VerifyOutcome,
 } from "../shared/channels.ts";
 import { packFailure } from "../shared/dto.ts";
 import type { LogSink } from "../../core/ports.ts";
@@ -62,8 +62,8 @@ export interface IpcDeps {
   composeAgain(projectId: string): Promise<void>;
   /** Applies a decision, drops the translations it undoes, and has them redone. */
   revise<T>(projectId: string, unitIds: string[], decide: () => T): Promise<T>;
-  /** Asks again for the paragraphs a finished book still has in the original. */
-  retry(projectId: string): Promise<void>;
+  /** Asks again for the paragraphs a finished book was left without, or has in doubt. */
+  retry(projectId: string, which: RetryKind): Promise<void>;
   pauseRun(projectId: string): Promise<void>;
   approveGate(projectId: string, gate: "terms" | "code"): Promise<void>;
   /** One minimal call to the provider, reported as an outcome and never as a sentence. */
@@ -354,8 +354,8 @@ export function buildHandlers(deps: IpcDeps): Handlers {
       deps.broadcast("project.changed", { id: projectId });
     },
 
-    "run.retry": async ({ projectId }) => {
-      await deps.retry(projectId);
+    "run.retry": async ({ projectId, which }) => {
+      await deps.retry(projectId, which);
       deps.broadcast("project.changed", { id: projectId });
     },
 

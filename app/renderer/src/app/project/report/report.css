@@ -11,5 +11,7 @@
 
 .report__block { border-top: 1px solid var(--line); padding-top: 0.6rem; }
 .report__block ul { margin: 0.3rem 0 0; padding-left: 1.1rem; font-size: 0.85rem; }
+.report__original { margin: 0.4rem 0 0; color: var(--text-muted); }
+.report__rendered { margin: 0; }
 .report__failed { color: var(--danger); }
 .report__actions { display: flex; gap: 0.6rem; }

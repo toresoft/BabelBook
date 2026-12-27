@@ -98,7 +98,11 @@
               }
               @if (card.kind === "leftover") {
                 <button type="button" class="btn btn-xs" data-testid="alert-retry"
-                        (click)="retry.emit()">{{ t('alerts.retry') }}</button>
+                        (click)="retry.emit('leftover')">{{ t('alerts.retry') }}</button>
+              }
+              @if (card.kind === "doubtful") {
+                <button type="button" class="btn btn-xs" data-testid="alert-retry-doubtful"
+                        (click)="retry.emit('doubtful')">{{ t('alerts.retryDoubtful') }}</button>
               }
             </div>
           </aside>

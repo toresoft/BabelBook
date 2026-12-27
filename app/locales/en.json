@@ -120,7 +120,11 @@
     "leftover": "Not everything was translated",
     "leftoverBody": "Paragraphs left as they were: {{count}}. The report says which.",
     "leftoverHint": "Trying again is charged for these only: the rest of the book does not change.",
-    "retry": "Try them again"
+    "retry": "Try them again",
+    "doubtful": "Translations to check",
+    "doubtfulBody": "Paragraphs that look incomplete, or in another one's place: {{count}}. The report shows them beside the original.",
+    "doubtfulHint": "Asking for them again costs only these: the rest of the book does not change.",
+    "retryDoubtful": "Ask for these again"
   },
   "phaseCounts": {
     "analyze": "{{done}} of {{total}}",
@@ -392,6 +396,9 @@
     "declarationsLead": "Correct behaviour, declared so you know about it.",
     "times": "{{count}} times",
     "moreUntouched": "And {{count}} more: find them in the Units tab, under “Cannot be recomposed”.",
+    "doubtful": "To check",
+    "doubtfulLead": "The translation is much shorter or longer than its original, or repeats the one beside it: a piece may be missing, or it may be in another one's place.",
+    "moreDoubtful": "And {{count}} more.",
     "invariants": "Structural checks",
     "invariantsPassed": "{{count}} checks passed.",
     "notComposed": "The book has not been composed yet: no check has run.",
