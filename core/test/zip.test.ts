@@ -49,6 +49,19 @@ describe("writeEpub", () => {
     expect(written.subarray(30, 38).toString("ascii")).toBe("mimetype");
   });
 
+  /**
+   * A book can arrive with a newline after its type, and readers let it pass.
+   * Copied as it was found, it made the finished book fail its own check: the
+   * refusal came after the translation had been paid for.
+   */
+  it("writes the mimetype the standard asks for, whatever the book came with", async () => {
+    const written = await readEpub(await writeEpub([
+      { path: "mimetype", bytes: Buffer.from("application/epub+zip\n"), compress: true },
+      { path: "OEBPS/c1.xhtml", bytes: Buffer.from("<p/>"), compress: true },
+    ]));
+    expect(written.get("mimetype")?.toString("utf8")).toBe("application/epub+zip");
+  });
+
   it("can write a non-conformant archive on purpose", async () => {
     const written = await writeEpub(
       [{ path: "OEBPS/c1.xhtml", bytes: Buffer.from("<p/>"), compress: true }],

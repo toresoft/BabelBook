@@ -108,6 +108,35 @@ export async function readEpub(input: string | Buffer): Promise<EpubArchive> {
   };
 }
 
+/** Longer than any media type, so what a wrong archive calls `mimetype` is not unpacked to be read. */
+const MAX_TYPE_BYTES = 256;
+
+/**
+ * What the archive says it is, however its `mimetype` was packed.
+ *
+ * The standard wants that entry first and uncompressed, so that the first
+ * bytes of the file are enough. Books zipped again by a general tool have it
+ * compressed, last, or ending in a newline, and every reader opens them. Null
+ * where nothing is declared, or where the archive cannot be read at all.
+ */
+export async function declaredType(archive: Buffer): Promise<string | null> {
+  try {
+    const zip = await fromBuffer(archive, { validateFilenames: false });
+    try {
+      for await (const entry of zip) {
+        if (entry.filename !== MIMETYPE_PATH) continue;
+        if (entry.uncompressedSize > MAX_TYPE_BYTES) return null;
+        return (await streamToBuffer(await entry.openReadStream())).toString("utf8").trim();
+      }
+    } finally {
+      await zip.close();
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 export interface WriteOptions {
   /**
    * Default true. False writes the entries exactly as given, correcting
@@ -126,13 +155,10 @@ export async function writeEpub(entries: ZipEntry[], opts?: WriteOptions): Promi
 
   let ordered = entries;
   if (conformant) {
-    const mimetype = entries.find((e) => e.path === MIMETYPE_PATH) ?? {
-      path: MIMETYPE_PATH,
-      bytes: Buffer.from(MIMETYPE_BYTES, "utf8"),
-      compress: false,
-    };
+    // Written, never copied: a book that came with a newline in it would fail
+    // its own check once translated.
     ordered = [
-      { ...mimetype, compress: false },
+      { path: MIMETYPE_PATH, bytes: Buffer.from(MIMETYPE_BYTES, "utf8"), compress: false },
       ...entries.filter((e) => e.path !== MIMETYPE_PATH),
     ];
   }

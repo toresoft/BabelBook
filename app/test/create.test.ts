@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { buildEpub } from "../../core/test/corpus/build.ts";
+import { readEpub, writeEpub, type ZipEntry } from "../../core/epub/index.ts";
 import { loadMigrations, migrate, openDatabase } from "../main/db/open.ts";
 import { createProject } from "../main/projects/create.ts";
 import { statesOf } from "../main/run/states.ts";
@@ -128,6 +129,49 @@ describe("createProject", () => {
 
     await expect(createProject(db, dir, { epubPath: zip, targetLanguage: "it", ...CHOICE }))
       .rejects.toMatchObject({ code: "UNSUPPORTED_FORMAT" });
+  });
+
+  /** The same book, packed by something that never read the packaging rules. */
+  async function repacked(dir: string, pack: (mimetype: ZipEntry, rest: ZipEntry[]) => ZipEntry[]) {
+    const book = await readEpub(await buildEpub({
+      title: "The Book", documents: [{ path: "OEBPS/c1.xhtml", xhtml: "<p>One</p>" }],
+    }));
+    const path = join(dir, "book.epub");
+    await writeFile(path, await writeEpub(pack(
+      book.entries.find((entry) => entry.path === "mimetype")!,
+      book.entries.filter((entry) => entry.path !== "mimetype"),
+    ), { conformant: false }));
+    return path;
+  }
+
+  /**
+   * Production break: a book written by pandoc and zipped again had its
+   * `mimetype` compressed like everything else. Every reader opened it, and
+   * here it was "a ZIP", because the declaration was looked for in the raw
+   * bytes and not in the archive.
+   */
+  it.each<[string, (mimetype: ZipEntry, rest: ZipEntry[]) => ZipEntry[]]>([
+    ["compressed", (mimetype, rest) => [{ ...mimetype, compress: true }, ...rest]],
+    ["at the end", (mimetype, rest) => [...rest, mimetype]],
+    ["compressed and ending in a newline", (mimetype, rest) =>
+      [{ ...mimetype, compress: true, bytes: Buffer.from("application/epub+zip\n") }, ...rest]],
+  ])("takes a book whose mimetype is %s", async (_how, pack) => {
+    const { dir, db } = await setup();
+
+    const created = await createProject(db, dir, {
+      epubPath: await repacked(dir, pack), targetLanguage: "it", ...CHOICE,
+    });
+
+    expect(created.title).toBe("The Book");
+  });
+
+  it("still refuses an archive that says it is something else", async () => {
+    const { dir, db } = await setup();
+    const epubPath = await repacked(dir, (mimetype, rest) =>
+      [{ ...mimetype, bytes: Buffer.from("application/vnd.oasis.opendocument.text") }, ...rest]);
+
+    await expect(createProject(db, dir, { epubPath, targetLanguage: "it", ...CHOICE }))
+      .rejects.toMatchObject({ code: "UNSUPPORTED_FORMAT", format: "ZIP" });
   });
 
   it("reports fixed layout instead of silently translating it", async () => {

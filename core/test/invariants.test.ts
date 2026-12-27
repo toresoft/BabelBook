@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildEpub } from "./corpus/build.ts";
-import { readEpub } from "../epub/zip.ts";
+import { readEpub, writeEpub } from "../epub/zip.ts";
 import { extract } from "../epub/blocks.ts";
 import { inspect } from "../epub/inspect.ts";
 import { checkInvariants } from "../epub/invariants.ts";
@@ -29,6 +29,18 @@ describe("checkInvariants", () => {
       targetLanguage: "en", overlaysRemoved: null, skeletonIdentity: true,
     });
     expect(results.find((r) => r.id === "I11")?.skipped).toBe(true);
+  });
+
+  /** The writer puts the type right, and putting it right is not damage to the book. */
+  it("passes a book that came with a newline after its type and goes out without", async () => {
+    const { entries } = await readEpub(await buildEpub(base));
+    const found = entries.map((entry) => entry.path === "mimetype"
+      ? { ...entry, bytes: Buffer.from("application/epub+zip\n") } : entry);
+    const results = checkInvariants({
+      before: inspect(found), after: inspect((await readEpub(await writeEpub(found))).entries),
+      units: [], skippedDocs: [], targetLanguage: "en", overlaysRemoved: null, skeletonIdentity: true,
+    });
+    expect(results.filter((r) => !r.ok && !r.skipped)).toEqual([]);
   });
 
   it("fails I8 when the unique identifier changed", async () => {

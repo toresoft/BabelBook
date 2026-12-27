@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { DatabaseSync } from "node:sqlite";
 import {
-  archiveCodeSurfaces, assertUtf8, detectLayout, extract, hasOverlays,
+  archiveCodeSurfaces, assertUtf8, declaredType, detectLayout, extract, hasOverlays, MIMETYPE_BYTES,
   readEpub, readPackage, resolveHref,
   type TranslationUnit,
 } from "../../../core/epub/index.ts";
@@ -38,8 +38,9 @@ export class UnsupportedFormatError extends BabelError {
 
 const ZIP = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
 
-/** What the first bytes say the file is. */
-function identify(head: Buffer): "epub" | string {
+/** What the file says it is: its first bytes, and for a zip what it declares inside. */
+async function identify(file: Buffer): Promise<"epub" | string> {
+  const head = file.subarray(0, 1024);
   const ascii = head.subarray(0, 64).toString("latin1");
 
   if (ascii.startsWith("BOOKMOBI") || head.subarray(60, 68).toString("latin1") === "BOOKMOBI") {
@@ -50,10 +51,12 @@ function identify(head: Buffer): "epub" | string {
   if (ascii.startsWith("{\\rtf")) return "RTF";
 
   if (head.subarray(0, 4).equals(ZIP)) {
-    // A zip is an EPUB only if it says so: OCF requires an uncompressed
-    // `mimetype` entry first. Anything else that happens to be a zip — an
-    // office document, a folder someone compressed — is not this tool's job.
-    return ascii.includes("mimetypeapplication/epub+zip") ? "epub" : "ZIP";
+    // A zip is an EPUB only if it says so. Anything else that happens to be a
+    // zip — an office document, a folder someone compressed — is not this
+    // tool's job. OCF wants the declaration first and uncompressed, where these
+    // bytes would show it; a book packed otherwise still makes it, further in.
+    const declared = ascii.includes(`mimetype${MIMETYPE_BYTES}`) || await declaredType(file) === MIMETYPE_BYTES;
+    return declared ? "epub" : "ZIP";
   }
   return "unknown";
 }
@@ -108,11 +111,7 @@ export async function createProject(
   assertProviderChosen(db, input.providerId, input.modelId);
 
   const analysisStartedAt = new Date().toISOString();
-  const head = Buffer.alloc(1024);
-  const whole = await readFile(input.epubPath);
-  whole.copy(head, 0, 0, Math.min(head.length, whole.length));
-
-  const format = identify(head);
+  const format = await identify(await readFile(input.epubPath));
   if (format !== "epub") throw new UnsupportedFormatError(format);
 
   const projectId = randomUUID();

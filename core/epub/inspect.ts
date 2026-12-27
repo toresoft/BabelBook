@@ -380,10 +380,12 @@ export function inspect(entries: ZipEntry[]): EpubModel {
   const binaryHashes: Record<string, string> = {};
 
   for (const entry of entries) {
-    // Content documents and the package are what the pipeline rewrites; every
-    // other resource must come out of the run byte for byte.
+    // Content documents and the package are what the pipeline rewrites, and the
+    // type is the writer's own, judged below; every other resource must come
+    // out of the run byte for byte.
     const rewritten = isDocument(entry.path)
       || entry.path === opfPath
+      || entry.path === "mimetype"
       || entry.path.toLowerCase().endsWith(".ncx");
     if (!rewritten) {
       binaryHashes[entry.path] = createHash("sha256").update(entry.bytes).digest("hex");
