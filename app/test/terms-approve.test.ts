@@ -119,6 +119,94 @@ describe("terms", () => {
     expect(term).toMatchObject({ origin: "manual", approval: "approved", source: "Bag End" });
   });
 
+  /**
+   * The note is written by the extraction about the rendering it proposed. On
+   * a real book `Beast` was changed to `belva` and went on being sent with
+   * "keep as Beast" beside it: two orders in one line, and half the paragraphs
+   * followed the wrong one.
+   */
+  describe("a note about the rendering that was replaced", () => {
+    const noted = () => {
+      const db = seeded();
+      db.prepare("UPDATE term SET note = 'nickname of the plane; keep as Rivendell' WHERE id = 't1'").run();
+      return db;
+    };
+    const note = (db: ReturnType<typeof seeded>) =>
+      (db.prepare("SELECT note FROM term WHERE id = 't1'").get() as { note: string | null }).note;
+
+    it("goes with it when the term is rendered another way", () => {
+      const db = noted();
+      decideTerms(db, "p1", [{ id: "t1", approval: "approved", target: "Gran Burrone", rule: "must" }]);
+
+      expect(note(db)).toBeNull();
+    });
+
+    it("stays when the term is approved as it was proposed", () => {
+      const db = noted();
+      // The screen writes an empty rendering where the table holds none.
+      decideTerms(db, "p1", [{ id: "t1", approval: "approved", target: "", rule: "dnt" }]);
+
+      expect(note(db)).toBe("nickname of the plane; keep as Rivendell");
+    });
+
+    it("gives way to a note that comes with the change", () => {
+      const db = noted();
+      decideTerms(db, "p1", [{ id: "t1", approval: "approved", target: "Forra", rule: "must", note: "the valley" }]);
+
+      expect(note(db)).toBe("the valley");
+    });
+  });
+
+  /**
+   * What the run chose by itself is sent to every later request as "rendered
+   * as … elsewhere in this book", so it has to yield to whoever decides after.
+   */
+  describe("a rendering the run had chosen for itself", () => {
+    const chosen = () => {
+      const db = seeded();
+      db.prepare("UPDATE project SET cache_key = 'k1' WHERE id = 'p1'").run();
+      const observed = db.prepare(`
+        INSERT INTO observed_term (cache_key, source, target, unit_id, occurrences) VALUES (?,?,?,'c1#0',3)
+      `);
+      observed.run("k1", "Rivendell", "Rivendell");
+      observed.run("k1", "The Rivendell Road", "La strada di Rivendell");
+      observed.run("k1", "Bilbo", "Bilbo");
+      observed.run("k2", "Rivendell", "Rivendell");
+      return db;
+    };
+    const left = (db: ReturnType<typeof seeded>) =>
+      (db.prepare("SELECT cache_key AS k, source FROM observed_term ORDER BY k, source").all() as unknown as
+        Array<{ k: string; source: string }>).map((row) => `${row.k} ${row.source}`);
+
+    it("is forgotten where it contradicts the change, also inside a longer name", () => {
+      const db = chosen();
+      decideTerms(db, "p1", [{ id: "t1", approval: "approved", target: "Gran Burrone", rule: "must" }]);
+
+      expect(left(db)).toEqual(["k1 Bilbo", "k2 Rivendell"]);
+    });
+
+    it("is kept where it already says what was decided", () => {
+      const db = chosen();
+      decideTerms(db, "p1", [{ id: "t1", approval: "approved" }]);
+
+      expect(left(db)).toEqual(["k1 Bilbo", "k1 Rivendell", "k1 The Rivendell Road", "k2 Rivendell"]);
+    });
+
+    it("is kept when the term is rejected, which decides nothing about it", () => {
+      const db = chosen();
+      decideTerms(db, "p1", [{ id: "t1", approval: "rejected", target: "Gran Burrone", rule: "must" }]);
+
+      expect(left(db)).toContain("k1 Rivendell");
+    });
+
+    it("yields to a term the user types in, too", () => {
+      const db = chosen();
+      addManualTerm(db, "p1", { source: "Bilbo", target: "Bilbone", rule: "must", note: null });
+
+      expect(left(db)).not.toContain("k1 Bilbo");
+    });
+  });
+
   it("bumps the glossary version when a term is promoted into it", () => {
     const db = seeded();
     decideTerms(db, "p1", [{ id: "t1", approval: "approved" }]);

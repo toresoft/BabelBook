@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { TermRow, TermRule } from "../../shared/dto.ts";
 import { BabelError } from "../../../core/errors.ts";
-import { mentions } from "../../../core/translate/mentions.ts";
+import { mentions, renders } from "../../../core/translate/mentions.ts";
 
 export type { TermRow, TermRule } from "../../shared/dto.ts";
 
@@ -107,6 +107,30 @@ export function listTerms(db: DatabaseSync, projectId: string): TermRow[] {
 }
 
 /**
+ * Drops what the run had chosen by itself and this decision contradicts.
+ *
+ * Those renderings go out with every later request as what the book does
+ * elsewhere, and the book is about to stop doing it. Looked for inside longer
+ * names as well: a book kept `The Dog Stars` as it was rendered before, beside
+ * the order to leave `Dog Stars` alone.
+ */
+function forgetOverruled(
+  db: DatabaseSync, projectId: string, term: { source: string; target: string | null; rule: TermRule },
+): void {
+  const observed = db.prepare(`
+    SELECT rowid AS id, source, target FROM observed_term
+     WHERE cache_key = (SELECT cache_key FROM project WHERE id = ?)
+  `).all(projectId) as unknown as Array<{ id: number; source: string; target: string }>;
+  const forget = db.prepare("DELETE FROM observed_term WHERE rowid = ?");
+
+  for (const { id, source, target } of observed) {
+    if (!mentions(source, term.source)) continue;
+    const agrees = term.rule === "dnt" ? mentions(target, term.source) : renders(target, term.target ?? "");
+    if (!agrees) forget.run(id);
+  }
+}
+
+/**
  * The gate's verdict, all of it or none of it.
  *
  * One transaction because this is a single decision the user made about a
@@ -126,19 +150,25 @@ export function decideTerms(
   db.exec("BEGIN");
   try {
     for (const decision of decisions) {
-      const current = db.prepare("SELECT target, rule, note FROM term WHERE id = ? AND project_id = ?")
-        .get(decision.id, projectId) as { target: string | null; rule: TermRule; note: string | null } | undefined;
+      const current = db.prepare("SELECT source, target, rule, note FROM term WHERE id = ? AND project_id = ?")
+        .get(decision.id, projectId) as Pick<Row, "source" | "target" | "rule" | "note"> | undefined;
       if (current === undefined) {
         throw new TermError("TERM_UNKNOWN", `no term ${decision.id} in project ${projectId}`);
       }
 
-      db.prepare("UPDATE term SET approval_state = ?, target = ?, rule = ?, note = ? WHERE id = ?").run(
-        decision.approval,
-        decision.target === undefined ? current.target : decision.target,
-        decision.rule ?? current.rule,
-        decision.note === undefined ? current.note : decision.note,
-        decision.id,
-      );
+      const target = decision.target === undefined ? current.target : decision.target;
+      const rule = decision.rule ?? current.rule;
+      // The note is about the rendering it came with, and it is sent beside it.
+      // Kept after a change it orders the opposite: "render as belva — keep as
+      // Beast". The screen does not show it, so nobody could have taken it out.
+      const same = (target ?? "") === (current.target ?? "") && rule === current.rule;
+      const note = decision.note === undefined ? (same ? current.note : null) : decision.note;
+
+      db.prepare("UPDATE term SET approval_state = ?, target = ?, rule = ?, note = ? WHERE id = ?")
+        .run(decision.approval, target, rule, note, decision.id);
+      if (decision.approval === "approved") {
+        forgetOverruled(db, projectId, { source: current.source, target, rule });
+      }
       counts[decision.approval]++;
     }
     db.exec("COMMIT");
@@ -169,6 +199,7 @@ export function addManualTerm(
       target = excluded.target, rule = excluded.rule, origin = 'manual',
       approval_state = 'approved', sense = excluded.sense, note = excluded.note
   `).run(id, projectId, term.source, term.target, term.rule, term.sense ?? null, term.note);
+  forgetOverruled(db, projectId, term);
 
   const found = listTerms(db, projectId).find((row) => row.source === term.source);
   if (found === undefined) throw new TermError("TERM_UNKNOWN", `term ${term.source} did not land`);

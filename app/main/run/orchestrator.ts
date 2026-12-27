@@ -390,9 +390,7 @@ export async function runProject(deps: RunProjectDeps): Promise<RunSummary> {
   // and a retranslation that stopped would have to be paused as composition.
   emit({ type: "phase", phase: "reconcile" });
   // Not in a book that is only being completed. It had its one round when it
-  // was first translated, and a second would spend past what was agreed to —
-  // starting with the units of a changed term, because the registry still
-  // remembers the rendering the reader has just overruled.
+  // was first translated, and a second would spend past what was agreed to.
   if (config.onlyMissing !== true) await reconcile({
     store,
     cacheKey: config.cacheKey,
