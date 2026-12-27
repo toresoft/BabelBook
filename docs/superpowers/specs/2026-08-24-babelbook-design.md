@@ -127,7 +127,7 @@ versionate a mano in `app/main/db/migrations/`.
 ```sql
 project(id, filename, title, author, workspace_path, source_sha256,
         created_at, description, source_language, target_language,
-        provider_id, model_id, state, machine_snapshot, layout)
+        provider_id, model_id, state, machine_snapshot, layout, style)
 -- state è denormalizzato per i filtri della libreria: la verità è
 -- machine_snapshot, e state si riscrive a ogni transizione accettata
 project_document(id, project_id, zip_path, spine_order, encoding, read_outcome,
@@ -296,6 +296,13 @@ Le fasi 1 e 2 sono deterministiche e locali: nessuna rete, nessun costo. Alla
 fine il progetto è `ready`.
 
 ### Alla partenza della traduzione
+
+Prima di tutto il run chiede una volta sola lo **stile del libro**: con quale
+passato si racconta, come ci si rivolge a chi legge, con che voce. La risposta va
+in `project.style` e accompagna ogni richiesta; l'utente può deciderla prima o
+cambiarla dopo, nelle impostazioni del progetto. Come la descrizione non entra
+nella chiave di cache. Non si chiede a un libro già cominciato, e un modello che
+non risponde lascia le cose aperte senza fermare nulla.
 
 4. **Analisi ed estrazione termini** — campionamento di blocchi indipendenti,
    sintesi del libro, voto a maggioranza sul glossario di dominio applicabile

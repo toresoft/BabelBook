@@ -1,0 +1,12 @@
+-- The style of the whole book: which past tense tells it, how it speaks to the
+-- reader, in what voice.
+--
+-- Every chunk used to settle these alone, and four real translations of one
+-- novel narrate a third of their paragraphs in the other tense. They are a
+-- property of the book, so they live on it: written by the reader in the
+-- project's settings, or by the run that asks the model once before starting.
+--
+-- JSON, because what there is to settle depends on the language. A key that is
+-- missing is still open, an empty one was settled as nothing to say; NULL is a
+-- book nobody has asked about, which is what every existing one is.
+ALTER TABLE project ADD COLUMN style TEXT;

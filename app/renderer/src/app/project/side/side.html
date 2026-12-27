@@ -30,6 +30,13 @@
         <dd class="side__fact-value">{{ found.sourceLanguage ?? '—' }} → {{ found.targetLanguage }}</dd>
       </div>
 
+      @if (style(); as settled) {
+        <div class="side__fact">
+          <dt class="side__fact-label">{{ t('project.style.short') }}</dt>
+          <dd class="side__fact-value" data-testid="side-style">{{ settled }}</dd>
+        </div>
+      }
+
       <div class="side__fact">
         <dt class="side__fact-label">{{ t('project.provider') }}</dt>
         <dd class="side__fact-value">

@@ -53,6 +53,13 @@ describe("projectDetail", () => {
     });
   });
 
+  it("carries the style that was settled for the book, and an empty one before", () => {
+    const db = seeded();
+    expect(projectDetail(db, "p1")!.style).toEqual({});
+    db.exec(`UPDATE project SET style = '{"past":"remoto","reader":"","tone":"asciutto"}'`);
+    expect(projectDetail(db, "p1")!.style).toEqual({ past: "remoto", reader: "", tone: "asciutto" });
+  });
+
   it("asks the machine which buttons are available, and does not guess", () => {
     const ready = projectDetail(seeded("ready"), "p1");
     expect(ready).not.toBeNull();

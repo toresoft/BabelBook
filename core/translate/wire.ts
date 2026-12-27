@@ -1,5 +1,6 @@
 import { isWork } from "../epub/index.ts";
 import { buildSystem, languageName } from "./instructions.ts";
+import { styleLines } from "./style-choices.ts";
 import type { ParsedResponse, TranslationRequest } from "./types.ts";
 
 export { buildSystem };
@@ -31,6 +32,8 @@ export function preamble(request: TranslationRequest): string[] {
   if (context.description !== undefined && context.description !== "") {
     lines.push("", "About this book:", context.description);
   }
+  const style = styleLines(context.style, context.targetLanguage);
+  if (style.length > 0) lines.push("", ...style);
   if (context.bookSummary !== undefined && context.bookSummary !== "") {
     lines.push("", "Summary so far:", context.bookSummary);
   }

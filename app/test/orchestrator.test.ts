@@ -36,6 +36,9 @@ const config = (overrides: Partial<RunConfig> = {}): RunConfig => ({
   autoAcceptTerms: false,
   autoAcceptExclusions: false,
   concurrency: 1,
+  // Settled, with nothing to say: the question about it is one test's business,
+  // and the others count what a phase asks.
+  style: { past: "", reader: "", tone: "" },
   ...overrides,
 });
 
@@ -234,6 +237,86 @@ describe("runProject", () => {
     expect(told("TERMS <count>")).toEqual([true]);
     expect(told("UNITS 2").length).toBeGreaterThan(0);
     expect(told("[u:c1.xhtml#").every(Boolean)).toBe(true);
+  });
+
+  describe("the style of the book", () => {
+    const styled = (answer = "STYLE\npast: remoto\nreader: none\ntone: asciutto\nEND") =>
+      new FakeBackend((call) => call.prompt.includes("\nSTYLE\n")
+        ? { text: answer, tokensIn: 7, tokensOut: 3, reasoningTokens: 0, finishReason: "stop" as const }
+        : scriptedReply(call));
+    const run = async (backend: LlmBackend, store: FakeStore, over: Partial<RunConfig> = {}) => {
+      const { seen, emit } = collect();
+      await runProject({
+        store, backend, emit, signal: new AbortController().signal, sleep: async () => {},
+        config: config({ autoAcceptTerms: true, autoAcceptExclusions: true, style: {}, ...over }),
+      });
+      return seen;
+    };
+    const questions = (backend: FakeBackend) =>
+      backend.prompts.filter((prompt) => prompt.includes("\nSTYLE\n"));
+
+    it("is settled before the first page, written down, and told to every request", async () => {
+      const backend = styled();
+      const store = new FakeStore([unit(1)]);
+      await run(backend, store);
+
+      expect(questions(backend)).toHaveLength(1);
+      expect(store.style).toEqual({ past: "remoto", reader: "", tone: "asciutto" });
+      expect(store.events).toContainEqual({
+        code: "style-decided", severity: "info", payload: { past: "remoto", reader: "", tone: "asciutto" },
+      });
+      const translating = backend.prompts.filter((prompt) => prompt.includes("[u:c1.xhtml#1]"));
+      expect(translating.length).toBeGreaterThan(0);
+      expect(translating.every((prompt) => prompt.includes("passato remoto"))).toBe(true);
+    });
+
+    it("is not asked about when the reader has settled it, and is told all the same", async () => {
+      const backend = styled();
+      const store = new FakeStore([unit(1)]);
+      await run(backend, store, { style: { past: "prossimo", reader: "", tone: "" } });
+
+      expect(questions(backend)).toEqual([]);
+      expect(store.style).toBeUndefined();
+      expect(backend.prompts.at(-1)).toContain("passato prossimo");
+    });
+
+    /** Half a book in one voice is not helped by settling another for the rest. */
+    it("is not settled for a book already begun, nor for one only being completed", async () => {
+      const begun = new FakeStore([unit(1), unit(2)]);
+      await begun.putTranslation({
+        unitId: "c1.xhtml#2", text: "Frase 2", cacheKey: "k1", attempts: 1, outcome: "translated",
+      });
+      const one = styled();
+      await run(one, begun);
+      const two = styled();
+      await run(two, new FakeStore([unit(1)]), { onlyMissing: true });
+
+      expect([...questions(one), ...questions(two)]).toEqual([]);
+    });
+
+    it("stops nothing when the answer says nothing", async () => {
+      const store = new FakeStore([unit(1)]);
+      await run(styled("I would rather not."), store);
+
+      expect(store.style).toBeUndefined();
+      expect(store.events.filter((event) => event.code === "style-decided")).toEqual([]);
+      expect((await store.translations("k1")).size).toBe(1);
+    });
+
+    /** The book can do without; what it cannot do without will say so itself. */
+    it("stops nothing when the model refuses the question, and stops for a key that is wrong", async () => {
+      const failing = (fault: "refused" | "config"): LlmBackend => ({
+        call: async (call) => {
+          if (call.prompt.includes("\nSTYLE\n")) throw new BabelError("no", { code: "X", fault });
+          return scriptedReply(call);
+        },
+      });
+      const store = new FakeStore([unit(1)]);
+      await run(failing("refused"), store);
+      expect((await store.translations("k1")).size).toBe(1);
+
+      await expect(run(failing("config"), new FakeStore([unit(1)]))).rejects.toMatchObject({ fault: "config" });
+    });
   });
 
   /**

@@ -4,6 +4,7 @@ import {
 import { TranslocoDirective, TranslocoService } from "@jsverse/transloco";
 import type { IpcFailure, LogLine, ProjectDetail, RetryKind } from "../../../../../shared/dto.js";
 import { sameLanguage } from "../../../../../shared/languages.js";
+import { styleLabels } from "../../../../../shared/style.js";
 import { IpcService } from "../../core/ipc.service";
 import { between, spell } from "../../core/durations";
 import { tell } from "../../core/failure";
@@ -143,6 +144,10 @@ export class Side implements OnDestroy {
     const state = this.project().state;
     return state !== "running" && state !== "composing";
   }
+
+  /** What is settled for the whole book, on one line; empty while nothing is. */
+  readonly style = computed(() =>
+    styleLabels(this.project().style, this.project().targetLanguage).join(" · "));
 
   /**
    * The cards the column shows before anything is spent on the book: why the

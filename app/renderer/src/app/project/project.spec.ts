@@ -44,6 +44,7 @@ const detail: ProjectDetail = {
   finishedAt: null,
   leftover: 0,
   doubtful: 0,
+  style: {},
 };
 
 function bridge(project: ProjectDetail | null = detail) {

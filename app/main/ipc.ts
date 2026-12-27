@@ -7,6 +7,7 @@ import {
   type LocalRuntime, type ProviderModel, type RetryKind, type Settings, type VerifyOutcome,
 } from "../shared/channels.ts";
 import { packFailure } from "../shared/dto.ts";
+import { cleanStyle } from "../../core/translate/style-choices.ts";
 import type { LogSink } from "../../core/ports.ts";
 import { classifySystemError } from "./failure.ts";
 import { type Translate } from "./catalogue.ts";
@@ -266,13 +267,13 @@ export function buildHandlers(deps: IpcDeps): Handlers {
 
     "project.update": async ({
       id, targetLanguage, sourceLanguage, description, providerId, modelId,
-      autoAcceptTerms, autoAcceptExclusions, reasoningLevel,
+      autoAcceptTerms, autoAcceptExclusions, reasoningLevel, style,
     }) => {
       // The language decides the cache key, so it is not a label: changing it
       // makes every stored translation belong to another contract. Confirming
       // it before any run starts is the cheap moment to get it right.
-      const before = deps.db.prepare("SELECT state FROM project WHERE id = ?").get(id) as
-        { state: string } | undefined;
+      const before = deps.db.prepare("SELECT state, target_language AS target FROM project WHERE id = ?").get(id) as
+        { state: string; target: string } | undefined;
       if (before === undefined) throw new Error(`no such project: ${id}`);
 
       // Only when the patch speaks about them. Silence means "leave it", and
@@ -281,6 +282,12 @@ export function buildHandlers(deps: IpcDeps): Handlers {
       if (providerId !== undefined || modelId !== undefined) {
         assertProviderChosen(deps.db, providerId, modelId);
       }
+
+      // An Italian tense says nothing about a French book, so a style does not
+      // follow it into another language. Undefined leaves the row as it is.
+      const target = targetLanguage ?? before.target;
+      const settled = style !== undefined ? cleanStyle(style, target)
+        : target === before.target ? undefined : {};
 
       deps.db.exec("SAVEPOINT babelbook_project_update");
       try {
@@ -304,6 +311,11 @@ export function buildHandlers(deps: IpcDeps): Handlers {
           autoAcceptExclusions === undefined ? null : (autoAcceptExclusions ? 1 : 0),
           reasoningLevel ?? null,
           sourceLanguage ?? null, id);
+
+        if (settled !== undefined) {
+          deps.db.prepare("UPDATE project SET style = ? WHERE id = ?")
+            .run(Object.keys(settled).length === 0 ? null : JSON.stringify(settled), id);
+        }
 
         const after = deps.db.prepare("SELECT state FROM project WHERE id = ?").get(id) as { state: string };
         if (after.state !== before.state) {

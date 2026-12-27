@@ -36,6 +36,18 @@ describe("buildPayload", () => {
     expect(asked).toContain("Italian");
   });
 
+  /** Not in the instructions, which are the same for every book: this is about one. */
+  it("tells every chunk the style the book was given", () => {
+    const style = { past: "remoto", reader: "", tone: "asciutto" };
+    const payload = buildPayload({ units: [unit(1, "One")], context: { ...context, style }, terms: [] });
+
+    expect(payload).toContain("passato remoto");
+    expect(payload).toContain("asciutto");
+    expect(payload.indexOf("asciutto")).toBeLessThan(payload.indexOf("UNITS 1"));
+    expect(buildPayload({ units: [unit(1, "One")], context: { ...context, style: {} }, terms: [] }))
+      .toBe(buildPayload({ units: [unit(1, "One")], context, terms: [] }));
+  });
+
   it("refuses a unit that is not work", () => {
     expect(() => buildPayload({ units: [unit(1, "x = 1", "code")], context, terms: [] }))
       .toThrow(/c1\.xhtml#1/);

@@ -12,6 +12,7 @@ import type { TermEntry } from "./glossary/types.ts";
 import type { CandidateReport } from "./analyze/candidates.ts";
 import type { CodeIndex } from "./analyze/code.ts";
 import type { ObservedTerm } from "./translate/observed.ts";
+import type { BookStyle } from "./translate/style-choices.ts";
 
 export interface StoredTranslation {
   unitId: string;
@@ -64,6 +65,8 @@ export interface ProjectStore {
   deleteTranslations(cacheKey: string, unitIds: string[]): Promise<void>;
   terms(): Promise<TermEntry[]>;
   putTerms(terms: TermEntry[]): Promise<void>;
+  /** Writes down the style a run settled for the whole book, for the next one to find. */
+  putStyle(style: BookStyle): Promise<void>;
   /** The renderings this run chose for itself, most frequent first. */
   observed(cacheKey: string): Promise<ObservedTerm[]>;
   /**

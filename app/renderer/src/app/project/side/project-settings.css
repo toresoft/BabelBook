@@ -8,6 +8,11 @@
 .detail__form .prefs__warning { color: var(--warning); }
 .detail__form .input, .detail__form .select, .detail__form .textarea { width: 100%; }
 
+/* A group and not a box: the rule above it says where the style begins. */
+.detail__group { display: grid; gap: 0.75rem; margin: 0; padding: 0.75rem 0 0; border: 0; border-top: 1px solid var(--line); }
+.detail__group legend { float: left; padding: 0; font-size: 0.9rem; font-weight: 600; }
+.detail__group legend + * { clear: both; }
+
 /* The checkbox rows are labels too, and `.detail__form label` above is the
    more specific selector: named as a bare class this rule loses, and the box
    stacks on top of its own words. */

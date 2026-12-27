@@ -1,5 +1,6 @@
 import { TestBed } from "@angular/core/testing";
 import { describe, expect, it, vi } from "vitest";
+import it_IT from "../../../../../locales/it.json";
 import type { ProjectDetail, Provider } from "../../../../../shared/dto.js";
 import { IpcService } from "../../core/ipc.service";
 import { provideI18n } from "../../core/i18n";
@@ -24,7 +25,7 @@ const detail = (over: Partial<ProjectDetail> = {}): ProjectDetail => ({
   providerId: "pv1", modelId: "m1", providerName: "Acme", modelName: "M1",
   autoAcceptTerms: true, autoAcceptExclusions: true, reasoningLevel: "off",
   actions: [], tokens: { in: 0, out: 0, reasoning: 0 }, cost: null,
-  runStartedAt: null, runEndedAt: null, phases: [], finishedAt: null, leftover: 0, doubtful: 0,
+  runStartedAt: null, runEndedAt: null, phases: [], finishedAt: null, leftover: 0, doubtful: 0, style: {},
   ...over,
 });
 
@@ -107,6 +108,65 @@ describe("ProjectSettings", () => {
   });
 
   /** The level is part of the cache key, exactly like the model and the languages. */
+  describe("the style of the book", () => {
+    const control = (fixture: ReturnType<typeof mount>["fixture"], name: string) =>
+      fixture.nativeElement.querySelector(`[data-testid=edit-style-${name}]`) as HTMLSelectElement | null;
+    const pick = (element: HTMLSelectElement | HTMLInputElement, value: string, event: string): void => {
+      element.value = value;
+      element.dispatchEvent(new Event(event));
+    };
+    const saved = (invoke: ReturnType<typeof vi.fn>) =>
+      (calls(invoke, "project.update")[0]![1] as { style?: unknown }).style;
+
+    it("shows what was settled, and hands it back untouched", async () => {
+      const style = { past: "remoto", reader: "", tone: "asciutto" };
+      const { fixture, invoke } = mount(detail({ style }));
+      await fixture.whenStable();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(control(fixture, "past")!.selectedOptions[0]!.textContent).toContain("passato remoto");
+      expect(control(fixture, "reader")!.selectedOptions[0]!.textContent!.trim()).toBe(it_IT.project.style.none);
+      expect(control(fixture, "tone")!.value).toBe("asciutto");
+      await fixture.componentInstance.save();
+      expect(saved(invoke)).toEqual(style);
+    });
+
+    it("leaves to the model what nobody chose, and says so", async () => {
+      const { fixture, invoke } = mount();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(control(fixture, "past")!.selectedOptions[0]!.textContent!.trim()).toBe(it_IT.project.style.auto);
+
+      pick(control(fixture, "reader")!, "voi", "change");
+      await fixture.componentInstance.save();
+      expect(saved(invoke)).toEqual({ reader: "voi" });
+    });
+
+    /** Nobody asks the model any more: promising it would be a lie. */
+    it("does not promise the model will decide once the book is begun", async () => {
+      const { fixture } = mount(detail({ progress: { done: 3, total: 10 } }));
+      await fixture.whenStable();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(control(fixture, "past")!.selectedOptions[0]!.textContent!.trim()).toBe(it_IT.project.style.open);
+    });
+
+    it("offers what the chosen language has, and drops a choice it does not", async () => {
+      const { fixture, invoke } = mount(detail({ style: { past: "remoto", tone: "secco" } }));
+      await fixture.whenStable();
+      fixture.componentInstance.targetLanguage.set("es");
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(control(fixture, "past")).toBeNull();
+      expect(control(fixture, "reader")!.textContent).toContain("usted");
+      await fixture.componentInstance.save();
+      expect(saved(invoke)).toEqual({ tone: "secco" });
+    });
+  });
+
   it("asks before a reasoning change that stops the work already paid for from counting", async () => {
     const { fixture, invoke } = mount(detail({ progress: { done: 7, total: 10 } }));
     await fixture.whenStable();

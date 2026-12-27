@@ -7,6 +7,7 @@
  */
 
 import type { Fault } from "../../core/errors.ts";
+import type { BookStyle } from "../../core/translate/style-choices.ts";
 import type { RunPhase } from "./dto.ts";
 
 export type { RunPhase } from "./dto.ts";
@@ -56,6 +57,14 @@ export interface RunConfig {
    * charge again for — the half of the book already translated.
    */
   description?: string;
+  /**
+   * What is settled for the whole book: its past tense, how it speaks to the
+   * reader, its voice. Absent while nobody has said anything.
+   *
+   * Out of the cache key for the same reason as the description. What a run
+   * finds still open it asks the model, once, and only before the first page.
+   */
+  style?: BookStyle;
   autoAcceptTerms: boolean;
   autoAcceptExclusions: boolean;
   concurrency: number;
@@ -107,6 +116,7 @@ export type StoreMethod =
   | "deleteTranslations"
   | "terms"
   | "putTerms"
+  | "putStyle"
   | "observed"
   | "putObserved"
   | "candidateReport"

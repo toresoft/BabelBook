@@ -106,6 +106,17 @@ describe("store proxy", () => {
     expect(sent).toEqual([{ type: "store-result", id: 3, ok: true, value: undefined }]);
   });
 
+  it("carries the style of the book over the store proxy", async () => {
+    const store = new FakeStore();
+    const sent: unknown[] = [];
+    const proxy = makeStoreProxy(store, (message) => sent.push(message));
+
+    await proxy.handle({ type: "store", id: 4, method: "putStyle", args: [{ past: "remoto", tone: "" }] });
+
+    expect(store.style).toEqual({ past: "remoto", tone: "" });
+    expect(sent).toEqual([{ type: "store-result", id: 4, ok: true, value: undefined }]);
+  });
+
   // Production break: new durable phase methods are omitted from the RPC allowlist/switch.
   it("carries candidate reports and code checkpoints over the store proxy", async () => {
     const store = new FakeStore([{ id: "u1", kind: "block", doc: "c1", ordinal: 1,

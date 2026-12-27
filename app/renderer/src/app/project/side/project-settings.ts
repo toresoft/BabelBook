@@ -10,10 +10,14 @@ import {
   type ReasoningLevel,
 } from "../../../../../shared/dto.js";
 import { sameLanguage } from "../../../../../shared/languages.js";
+import { styleChoices, TONE_MAX, type BookStyle } from "../../../../../shared/style.js";
 import { IpcService } from "../../core/ipc.service";
 import { TARGET_LANGUAGES } from "../../core/languages";
 import { ModelPicker } from "../../core/model-picker";
 import { Detail } from "../detail";
+
+/** The value of a choice nobody made; the empty one is a choice, of saying nothing. */
+const OPEN = "open";
 
 /**
  * A project, after it was created.
@@ -70,6 +74,25 @@ export class ProjectSettings {
     return model?.capabilities?.reasoning === true;
   });
 
+  /** What the language being chosen leaves open, so the offer follows the select above it. */
+  readonly choices = computed(() => styleChoices(this.targetLanguage()));
+  readonly past = signal<string>(OPEN);
+  readonly reader = signal<string>(OPEN);
+  readonly tone = signal("");
+  readonly toneMax = TONE_MAX;
+  readonly open = OPEN;
+
+  /**
+   * What an open choice comes to. The model is asked once, before the first
+   * page: in a book already begun nobody asks it, and nobody will.
+   */
+  readonly openLabel = computed(() =>
+    this.project().progress.done > 0 ? "project.style.open" : "project.style.auto");
+
+  /** The choice as this language can hold it: one it does not have is open again. */
+  readonly pastChosen = computed(() => this.#held(this.past(), "past"));
+  readonly readerChosen = computed(() => this.#held(this.reader(), "reader"));
+
   /** The same warning the creation form gives, where the mistake can be undone. */
   readonly sameLanguage = computed(() => sameLanguage(this.sourceLanguage(), this.targetLanguage()));
 
@@ -112,6 +135,24 @@ export class ProjectSettings {
     this.autoAcceptTerms.set(found.autoAcceptTerms);
     this.autoAcceptExclusions.set(found.autoAcceptExclusions);
     this.reasoningLevel.set(found.reasoningLevel);
+    this.past.set(found.style.past ?? OPEN);
+    this.reader.set(found.style.reader ?? OPEN);
+    this.tone.set(found.style.tone ?? "");
+  }
+
+  #held(value: string, field: "past" | "reader"): string {
+    return value === "" || this.choices()[field].some((choice) => choice.value === value) ? value : OPEN;
+  }
+
+  /** All of it, because a key left out is handed back to the model. */
+  #style(): BookStyle {
+    const style: BookStyle = {};
+    if (this.choices().past.length > 0 && this.pastChosen() !== OPEN) style.past = this.pastChosen();
+    if (this.choices().reader.length > 0 && this.readerChosen() !== OPEN) style.reader = this.readerChosen();
+    // An empty field says nothing, unless that is what was settled already.
+    const tone = this.tone().trim();
+    if (tone !== "" || this.project().style.tone === "") style.tone = tone;
+    return style;
   }
 
   /** Choosing a provider takes its first model along, as the form's best guess. */
@@ -150,6 +191,7 @@ export class ProjectSettings {
         targetLanguage: this.targetLanguage(),
         sourceLanguage: this.sourceLanguage() === "" ? null : this.sourceLanguage(),
         description: this.description(),
+        style: this.#style(),
         autoAcceptTerms: this.autoAcceptTerms(),
         autoAcceptExclusions: this.autoAcceptExclusions(),
       });

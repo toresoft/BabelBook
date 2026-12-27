@@ -1,6 +1,7 @@
 import type { TermEntry } from "../glossary/index.ts";
 import type { TranslationUnit } from "../epub/index.ts";
 import type { Declaration } from "./observed.ts";
+import type { BookStyle } from "./style-choices.ts";
 
 export interface ChunkContext {
   sourceLanguage: string;
@@ -9,6 +10,8 @@ export interface ChunkContext {
   bookSummary?: string;
   /** What the user wrote about the book. */
   description?: string;
+  /** What was settled once for the whole book: tense, address, tone. */
+  style?: BookStyle;
   /** Source text of the units around this chunk: read, never translated. */
   before: string[];
   after: string[];

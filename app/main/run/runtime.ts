@@ -20,6 +20,7 @@ import {
   modelContextOf, modelPricesOf, refuseCapability, structuredOf,
 } from "../providers/store.ts";
 import { reasoningOf } from "../projects/reasoning.ts";
+import { styleOf } from "../projects/style.ts";
 import { recutUnits } from "../projects/recut.ts";
 import { applyInvalidation } from "../terms/invalidate.ts";
 import { unitsToRetry } from "./left.ts";
@@ -42,6 +43,8 @@ export interface RunRuntimeDeps {
 interface ProjectRow {
   title: string;
   description: string | null;
+  /** JSON, or null while nobody has settled anything. */
+  style: string | null;
   workspace_path: string;
   source_language: string | null;
   target_language: string;
@@ -133,7 +136,7 @@ export function makeRunRuntime(deps: RunRuntimeDeps): RunRuntime {
 
   const project = (projectId: string): ProjectRow => {
     const row = db.prepare(`
-      SELECT title, description, workspace_path, source_language, target_language, source_sha256,
+      SELECT title, description, style, workspace_path, source_language, target_language, source_sha256,
              cache_key, auto_accept_terms, auto_accept_exclusions,
              (cache_contract IS ${CONTRACT} AND EXISTS (
                SELECT 1 FROM project_phase_result r
@@ -501,12 +504,14 @@ export function makeRunRuntime(deps: RunRuntimeDeps): RunRuntime {
 
     // An emptied field is stored as an empty string: nobody said anything.
     const description = row.description?.trim() ?? "";
+    const style = styleOf(row.style);
     const config: RunConfig = {
       projectId,
       cacheKey: key,
       sourceLanguage: row.source_language ?? "en",
       targetLanguage: row.target_language,
       ...(description === "" ? {} : { description }),
+      ...(Object.keys(style).length === 0 ? {} : { style }),
       autoAcceptTerms: row.auto_accept_terms === 1,
       autoAcceptExclusions: row.auto_accept_exclusions === 1,
       concurrency: settings.concurrency,

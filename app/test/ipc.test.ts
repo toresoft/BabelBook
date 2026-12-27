@@ -257,6 +257,51 @@ describe("project.update", () => {
       .rejects.toThrow();
   });
 
+  describe("and the style of the book", () => {
+    const styleOf = (db: DatabaseSync, id: string) => {
+      const { style } = db.prepare("SELECT style FROM project WHERE id = ?").get(id) as { style: string | null };
+      return style === null ? null : JSON.parse(style) as unknown;
+    };
+
+    it("writes what the patch settles, and leaves it alone when it says nothing", async () => {
+      const { db, handlers, project } = await created();
+      await handlers["project.update"]({ id: project.id, style: { reader: "voi", tone: "  secco " } });
+      expect(styleOf(db, project.id)).toEqual({ reader: "voi", tone: "secco" });
+
+      await handlers["project.update"]({ id: project.id, description: "x" });
+      expect(styleOf(db, project.id)).toEqual({ reader: "voi", tone: "secco" });
+    });
+
+    /** Handed back to the model: the next start asks. */
+    it("forgets it when the patch leaves everything open", async () => {
+      const { db, handlers, project } = await created();
+      await handlers["project.update"]({ id: project.id, style: { reader: "voi" } });
+      await handlers["project.update"]({ id: project.id, style: {} });
+      expect(styleOf(db, project.id)).toBeNull();
+    });
+
+    it("forgets it when the book goes into another language, unless the patch says otherwise", async () => {
+      const { db, handlers, project } = await created();
+      await handlers["project.update"]({ id: project.id, style: { past: "remoto", reader: "tu" } });
+      await handlers["project.update"]({ id: project.id, targetLanguage: "it" });
+      expect(styleOf(db, project.id)).toEqual({ past: "remoto", reader: "tu" });
+
+      await handlers["project.update"]({ id: project.id, targetLanguage: "fr" });
+      expect(styleOf(db, project.id)).toBeNull();
+      await handlers["project.update"]({ id: project.id, targetLanguage: "de", style: { reader: "du" } });
+      expect(styleOf(db, project.id)).toEqual({ reader: "du" });
+    });
+
+    it("takes only what the language offers, and a tone that fits on a line", async () => {
+      const { db, handlers, project } = await created();
+      await handlers["project.update"]({
+        id: project.id,
+        style: { past: "aorist", reader: "tu", tone: "x".repeat(500), other: "y" } as never,
+      });
+      expect(styleOf(db, project.id)).toEqual({ reader: "tu", tone: "x".repeat(160) });
+    });
+  });
+
   it("writes the reasoning level a patch names", async () => {
     const { db, handlers, project } = await created();
     await handlers["project.update"]({ id: project.id, reasoningLevel: "max" });

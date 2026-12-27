@@ -1,4 +1,5 @@
 import { isWork, type TranslationUnit } from "../epub/index.ts";
+import type { BookStyle } from "./style-choices.ts";
 import type { ChunkContext } from "./types.ts";
 
 export interface Chunk {
@@ -13,6 +14,7 @@ export interface PlanInput {
   targetLanguage: string;
   bookSummary?: string;
   description?: string;
+  style?: BookStyle;
   maxCharsPerChunk?: number;
   /** How many neighbouring units to send as context, on each side. */
   contextWindow?: number;
@@ -130,6 +132,7 @@ export function planChunks(input: PlanInput): Chunk[] {
           targetLanguage: input.targetLanguage,
           ...(input.bookSummary === undefined ? {} : { bookSummary: input.bookSummary }),
           ...(input.description === undefined ? {} : { description: input.description }),
+          ...(input.style === undefined ? {} : { style: input.style }),
           before: all.slice(Math.max(0, first - window), first).map((unit) => unit.source),
           after: all.slice(last + 1, last + 1 + window).map((unit) => unit.source),
           interleaved: all.slice(first, last + 1)

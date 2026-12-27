@@ -8,6 +8,7 @@ import type { Placeholder, TranslationUnit, UnitState } from "../../../core/epub
 import type { CandidateReport } from "../../../core/analyze/candidates.ts";
 import type { CodeIndex } from "../../../core/analyze/code.ts";
 import type { ObservedTerm } from "../../../core/translate/observed.ts";
+import type { BookStyle } from "../../../core/translate/style-choices.ts";
 
 interface UnitRow {
   id: string;
@@ -194,6 +195,11 @@ export class SqliteProjectStore implements ProjectStore {
        ORDER BY occurrences DESC, source ASC
     `).all(cacheKey) as unknown as ObservedTerm[];
     return rows;
+  }
+
+  async putStyle(style: BookStyle): Promise<void> {
+    this.#db.prepare("UPDATE project SET style = ? WHERE id = ?")
+      .run(JSON.stringify(style), this.#projectId);
   }
 
   async putObserved(cacheKey: string, term: ObservedTerm): Promise<boolean> {

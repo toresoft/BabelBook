@@ -66,7 +66,7 @@ function plannedFailures(): FailurePlan | null {
 interface Response {
   text: string;
   ids: string[];
-  kind: "units" | "verdicts" | "terms" | "sample";
+  kind: "units" | "verdicts" | "terms" | "style" | "sample";
 }
 
 function translationAnswer(lines: string[], headerAt: number): Response {
@@ -176,6 +176,20 @@ function termAnswer(prompt: string): Response {
   };
 }
 
+/** The first choice each line of the question offers, whatever the language offers. */
+function styleAnswer(lines: string[], formAt: number): Response {
+  const form = lines.slice(formAt + 1, lines.indexOf("END", formAt));
+  return {
+    text: [
+      "STYLE",
+      ...form.map((line) => line.startsWith("tone:") ? `tone: ${FAKE_MARKER} tone` : line.split(" | ")[0]!),
+      "END",
+    ].join("\n"),
+    ids: [],
+    kind: "style",
+  };
+}
+
 function respond(prompt: string): Response {
   const lines = prompt.split(/\r?\n/);
 
@@ -186,6 +200,9 @@ function respond(prompt: string): Response {
     const asked = CODE_INDEX.exec(line.trim());
     if (asked !== null) return verdictAnswer(asked);
   }
+
+  const styleAt = lines.indexOf("STYLE");
+  if (styleAt !== -1) return styleAnswer(lines, styleAt);
 
   // Term extraction, in two questions: the instruction block of each names its
   // own format verbatim.
@@ -199,7 +216,7 @@ function respond(prompt: string): Response {
   return { text: "A book being translated for a test.", ids: [], kind: "sample" };
 }
 
-function logCall(kind: "units" | "verdicts" | "terms" | "sample", ids: string[]): void {
+function logCall(kind: Response["kind"], ids: string[]): void {
   if (CALL_LOG === undefined) return;
   appendFileSync(CALL_LOG, `${JSON.stringify({ kind, ids })}\n`);
 }

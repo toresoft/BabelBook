@@ -1,11 +1,14 @@
 import { extractCandidates } from "../../../core/analyze/candidates.ts";
 import { indexCodeBlocks } from "../../../core/analyze/code.ts";
 import { isWork, type TranslationUnit } from "../../../core/epub/index.ts";
+import { PAUSES_ON } from "../../../core/errors.ts";
 import { nullSink, type LlmBackend, type LogSink, type ProjectStore } from "../../../core/ports.ts";
 import { negotiatingBackend } from "../../../core/translate/negotiate.ts";
 import { consistencyOf, disagreeing } from "../../../core/translate/reconcile.ts";
 import { retryingBackend } from "../../../core/translate/retry.ts";
 import { translateUnits } from "../../../core/translate/engine.ts";
+import { decideStyle } from "../../../core/translate/style.ts";
+import { undecided, type BookStyle } from "../../../core/translate/style-choices.ts";
 import { countingBackend, type Usage } from "../../../core/translate/usage.ts";
 import {
   createProjectActor, projectMachine,
@@ -65,6 +68,53 @@ function summaryBeforeTranslation(
 async function stoppedSummary(store: ProjectStore, config: RunConfig, spent: Usage): Promise<RunSummary> {
   const units = await store.units();
   return summaryBeforeTranslation(units, await store.translations(config.cacheKey), spent);
+}
+
+/**
+ * The style every request of this run will carry.
+ *
+ * What the reader left open is asked of the model once, before the first page
+ * and never after it: a book half written in one voice is not improved by
+ * settling another for the rest. The answer is written on the project, so a
+ * resume finds it and the reader can see it and change it.
+ *
+ * The book can do without. A question the model will not answer leaves things
+ * as they were before this existed, and only a failure that would stop the
+ * next request as well — a key, a credit, a pause — is allowed to stop here.
+ */
+async function settleStyle(input: {
+  store: ProjectStore; backend: LlmBackend; config: RunConfig; signal: AbortSignal; log: LogSink;
+}): Promise<BookStyle> {
+  const { store, config, signal, log } = input;
+  const style = config.style ?? {};
+  const open = undecided(style, config.targetLanguage);
+  if (config.onlyMissing === true || open.length === 0) return style;
+  if ((await store.translations(config.cacheKey)).size > 0) return style;
+
+  let decided: BookStyle;
+  try {
+    decided = await decideStyle({
+      units: await store.units(),
+      style,
+      sourceLanguage: config.sourceLanguage,
+      targetLanguage: config.targetLanguage,
+      ...(config.description === undefined ? {} : { description: config.description }),
+      backend: input.backend,
+      signal,
+    });
+  } catch (error) {
+    if (signal.aborted || PAUSES_ON[classifyProviderError(error).fault]) throw error;
+    log.record({ level: "warn", code: "style-open", detail: { fields: open.join() } });
+    return style;
+  }
+
+  if (undecided(decided, config.targetLanguage).length === open.length) {
+    log.record({ level: "warn", code: "style-open", detail: { fields: open.join() } });
+    return style;
+  }
+  await store.putStyle(decided);
+  await store.event({ code: "style-decided", severity: "info", payload: { ...decided } });
+  return decided;
 }
 
 /**
@@ -156,6 +206,8 @@ export async function runProject(deps: RunProjectDeps): Promise<RunSummary> {
     throw new Error(`RUN_STATE_${String(actor.getSnapshot().value).toUpperCase()}`);
   }
 
+  const style = await settleStyle({ store, backend, config, signal, log });
+
   if (!actor.getSnapshot().context.hasApprovedTerms) {
     emit({ type: "phase", phase: "candidates" });
     const termsKey = candidatesKey(config.cacheKey);
@@ -229,6 +281,7 @@ export async function runProject(deps: RunProjectDeps): Promise<RunSummary> {
     sourceLanguage: config.sourceLanguage,
     targetLanguage: config.targetLanguage,
     ...about,
+    style,
     concurrency: config.concurrency,
     contextWindowTokens: config.contextWindowTokens ?? null,
     signal,
@@ -271,6 +324,7 @@ export async function runProject(deps: RunProjectDeps): Promise<RunSummary> {
         sourceLanguage: config.sourceLanguage,
         targetLanguage: config.targetLanguage,
         ...about,
+        style,
         concurrency: config.concurrency,
         contextWindowTokens: config.contextWindowTokens ?? null,
         signal,

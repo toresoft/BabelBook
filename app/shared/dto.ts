@@ -9,6 +9,7 @@
  */
 
 import { isBabelError, type Fault } from "../../core/errors.js";
+import type { BookStyle } from "../../core/translate/style-choices.js";
 
 /**
  * The phases a run goes through, in the order it goes through them.
@@ -105,6 +106,11 @@ export interface UpdateProjectRequest {
    * technical manual, and they are allowed to disagree about this.
    */
   reasoningLevel?: ReasoningLevel;
+  /**
+   * The style of the whole book, all of it: a key left out is handed back to
+   * the model. It guides what is still to be translated and undoes nothing.
+   */
+  style?: BookStyle;
 }
 
 export interface ProjectSummary {
@@ -152,6 +158,8 @@ export interface ProjectDetail extends ProjectSummary {
    * ready for the moment the project moves back to a model that thinks.
    */
   reasoningLevel: ReasoningLevel;
+  /** What is settled for the whole book. A key that is missing is still open. */
+  style: BookStyle;
   actions: string[];
   /**
    * Paragraphs a finished book still has in the original and can be asked for

@@ -70,6 +70,10 @@ che nessuno può giudicare.
   sequenziale.
 - **Il registro narrativo come decisione di libro** (passato remoto contro
   prossimo). Valutato e lasciato fuori.
+  *Riaperto a dicembre 2026:* quattro traduzioni vere dello stesso romanzo
+  raccontano un terzo dei paragrafi nell'altro tempo. Ora si decide una volta
+  per libro, insieme al modo di rivolgersi al lettore e al tono (`style.ts`). Il
+  controllo di §3 resta quello che è: guarda l'anteriorità, non il tempo scelto.
 - **Estrazione sotto il contratto a marcatori.** Vedi §1.
 - **Correttezza dei tempi oltre l'anteriorità.** Aspetto e consecutio non sono
   rilevabili con il segnale che questo design si permette.

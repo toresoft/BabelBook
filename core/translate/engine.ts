@@ -4,6 +4,7 @@ import type { TranslationUnit, UnitState } from "../epub/index.ts";
 import { isWork } from "../epub/index.ts";
 import { charsBudgetFor, planChunks, type Chunk } from "./plan.ts";
 import { observe, observedForChunk, type Declaration } from "./observed.ts";
+import type { BookStyle } from "./style-choices.ts";
 import { mergeTerms, termsForChunk } from "./terms.ts";
 import { validate, type Rejection, type RejectionCode } from "./validate.ts";
 import { buildSchemaSystem } from "./instructions.ts";
@@ -224,6 +225,7 @@ export interface RunInput {
   targetLanguage: string;
   bookSummary?: string;
   description?: string;
+  style?: BookStyle;
   concurrency?: number;
   /**
    * The model's context window in tokens, when it is known. It can only
@@ -305,6 +307,7 @@ export async function translateUnits(input: RunInput): Promise<RunSummary> {
     targetLanguage: input.targetLanguage,
     ...(input.bookSummary === undefined ? {} : { bookSummary: input.bookSummary }),
     ...(input.description === undefined ? {} : { description: input.description }),
+    ...(input.style === undefined ? {} : { style: input.style }),
     maxCharsPerChunk: charsBudgetFor(input.contextWindowTokens ?? null),
     done,
   });

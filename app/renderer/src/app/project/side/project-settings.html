@@ -60,6 +60,46 @@
       <small>{{ t('newProject.descriptionHint') }}</small>
     </label>
 
+    <fieldset class="detail__group" data-testid="edit-style">
+      <legend>{{ t('project.style.title') }}</legend>
+      <small>{{ t('project.style.hint') }}</small>
+
+      @if (choices().past.length > 0) {
+        <label>
+          {{ t('project.style.past') }}
+          <select class="select" data-testid="edit-style-past" [ngModel]="pastChosen()"
+                  (ngModelChange)="past.set($event)">
+            <option [value]="open">{{ t(openLabel()) }}</option>
+            @for (choice of choices().past; track choice.value) {
+              <option [value]="choice.value">{{ choice.label }}</option>
+            }
+            <option value="">{{ t('project.style.none') }}</option>
+          </select>
+        </label>
+      }
+
+      @if (choices().reader.length > 0) {
+        <label>
+          {{ t('project.style.reader') }}
+          <select class="select" data-testid="edit-style-reader" [ngModel]="readerChosen()"
+                  (ngModelChange)="reader.set($event)">
+            <option [value]="open">{{ t(openLabel()) }}</option>
+            @for (choice of choices().reader; track choice.value) {
+              <option [value]="choice.value">{{ choice.label }}</option>
+            }
+            <option value="">{{ t('project.style.none') }}</option>
+          </select>
+        </label>
+      }
+
+      <label>
+        {{ t('project.style.tone') }}
+        <input class="input" data-testid="edit-style-tone" [attr.maxlength]="toneMax"
+               [attr.placeholder]="t('project.style.toneExample')"
+               [ngModel]="tone()" (ngModelChange)="tone.set($event)" />
+      </label>
+    </fieldset>
+
     <label class="prefs__check">
       <input type="checkbox" class="checkbox" data-testid="edit-auto-terms"
              [ngModel]="autoAcceptTerms()" (ngModelChange)="autoAcceptTerms.set($event)" />

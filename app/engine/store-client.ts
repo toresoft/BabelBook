@@ -4,6 +4,7 @@ import type { TranslationUnit, UnitState } from "../../core/epub/index.ts";
 import type { CandidateReport } from "../../core/analyze/candidates.ts";
 import type { CodeIndex } from "../../core/analyze/code.ts";
 import type { ObservedTerm } from "../../core/translate/observed.ts";
+import type { BookStyle } from "../../core/translate/style-choices.ts";
 import type { MessagePortLike, StoreMethod, StoreRequest, StoreResponse } from "../shared/run.ts";
 import { BabelError } from "../../core/errors.ts";
 
@@ -69,6 +70,10 @@ export class StoreClient implements ProjectStore {
 
   async putTerms(terms: TermEntry[]): Promise<void> {
     await this.#call("putTerms", [terms]);
+  }
+
+  async putStyle(style: BookStyle): Promise<void> {
+    await this.#call("putStyle", [style]);
   }
 
   async observed(cacheKey: string): Promise<ObservedTerm[]> {

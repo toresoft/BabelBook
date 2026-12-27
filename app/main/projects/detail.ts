@@ -3,6 +3,7 @@ import { REASONING_LEVELS, type LayoutKind, type ProjectDetail, type ReasoningLe
 import { coverUrl } from "../protocol.ts";
 import { makeMachineHost } from "../run/machine-host.ts";
 import { unitsToRetry } from "../run/left.ts";
+import { styleOf } from "./style.ts";
 import { statesOf } from "../run/states.ts";
 import { phasesOf } from "./phases.ts";
 
@@ -26,6 +27,7 @@ interface DetailRow {
   auto_accept_terms: number;
   auto_accept_exclusions: number;
   reasoning_level: string;
+  style: string | null;
   created_at: string;
   total: number;
   done: number;
@@ -52,7 +54,7 @@ export function projectDetail(db: DatabaseSync, projectId: string): ProjectDetai
     SELECT p.id, p.title, p.author, p.cover_file, p.description,
            p.source_language, p.target_language, p.state, p.layout, p.has_overlays,
            p.provider_id, p.model_id, p.auto_accept_terms, p.auto_accept_exclusions,
-           p.reasoning_level,
+           p.reasoning_level, p.style,
            p.created_at,
            (SELECT count(*) FROM unit u
              WHERE u.project_id = p.id
@@ -133,6 +135,7 @@ export function projectDetail(db: DatabaseSync, projectId: string): ProjectDetai
     reasoningLevel: REASONING_LEVELS.includes(row.reasoning_level as ReasoningLevel)
       ? row.reasoning_level as ReasoningLevel
       : "off",
+    style: styleOf(row.style),
     createdAt: row.created_at,
     actions,
     leftover: actions.includes("REVISE") ? unitsToRetry(db, projectId, "leftover").length : 0,

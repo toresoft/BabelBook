@@ -425,6 +425,21 @@ describe("the runtime's state history", () => {
     });
   });
 
+  /** Guides what is still to be done, like the description, and like it renames nothing. */
+  it("hands the engine the style the book has, under the same key", async () => {
+    const { db, id, engine, runtime } = await running();
+    const configs = () => engine.sent
+      .filter((command) => (command as { type: string }).type === "start")
+      .map((command) => (command as { config: RunConfig }).config);
+    expect(configs()[0]).not.toHaveProperty("style");
+
+    await runtime.pause(id);
+    db.prepare("UPDATE project SET style = ? WHERE id = ?").run('{"reader":"voi"}', id);
+    await runtime.start(id);
+
+    expect(configs()[1]).toMatchObject({ style: { reader: "voi" }, cacheKey: configs()[0]!.cacheKey });
+  });
+
   it("closes the active phase when a run is paused", async () => {
     const { db, id, engine, runtime } = await running();
 

@@ -45,6 +45,7 @@ const detail: ProjectDetail = {
   finishedAt: null,
   leftover: 0,
   doubtful: 0,
+  style: {},
 };
 
 /** A phase as a run leaves it: the counts blank, the info whatever the test says. */
@@ -463,6 +464,18 @@ describe("Side", () => {
 
     const card = fixture.nativeElement.querySelector("[data-testid=alert-language]");
     expect(card.querySelector("[data-testid=alert-settings]")).toBeNull();
+  });
+
+  it("names the style the book was given, and says nothing while it has none", async () => {
+    const { fixture } = mount({ ...detail, style: { past: "remoto", reader: "tu", tone: "asciutto" } });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector("[data-testid=side-style]").textContent.trim())
+      .toBe("passato remoto · tu · asciutto");
+
+    fixture.componentRef.setInput("project", { ...detail, style: {} });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector("[data-testid=side-style]")).toBeNull();
   });
 
   it("counts what was left in the original, and offers to ask for it again", async () => {

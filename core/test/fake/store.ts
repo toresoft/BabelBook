@@ -4,6 +4,7 @@ import type { TermEntry } from "../../glossary/types.ts";
 import type { CandidateReport } from "../../analyze/candidates.ts";
 import type { CodeIndex } from "../../analyze/code.ts";
 import type { ObservedTerm } from "../../translate/observed.ts";
+import type { BookStyle } from "../../translate/style-choices.ts";
 
 /** What a test wants to observe about the double while it runs. */
 export interface FakeStoreOptions {
@@ -14,6 +15,8 @@ export interface FakeStoreOptions {
 /** A `ProjectStore` that keeps everything in memory, for tests that must not touch a database. */
 export class FakeStore implements ProjectStore {
   readonly events: RunEvent[] = [];
+  /** The style a run settled, once one has. */
+  style: BookStyle | undefined;
 
   #units: TranslationUnit[];
   #translations = new Map<string, Map<string, StoredTranslation>>();
@@ -67,6 +70,10 @@ export class FakeStore implements ProjectStore {
       if (at === -1) this.#terms.push(term);
       else this.#terms[at] = term;
     }
+  }
+
+  async putStyle(style: BookStyle): Promise<void> {
+    this.style = structuredClone(style);
   }
 
   async observed(cacheKey: string): Promise<ObservedTerm[]> {

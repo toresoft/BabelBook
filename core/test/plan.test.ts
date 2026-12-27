@@ -88,15 +88,17 @@ describe("planChunks", () => {
     expect(chunks[1].context.chapter).toEqual({ doc: "c2.xhtml", position: 2, total: 2 });
   });
 
-  it("carries the book description and summary into every chunk", () => {
+  it("carries the book description, summary and style into every chunk", () => {
     const chunks = planChunks({
       units: [unit(1), unit(2)], ...languages,
-      description: "A trilogy", bookSummary: "Frodo walks", maxCharsPerChunk: 10,
+      description: "A trilogy", bookSummary: "Frodo walks", style: { reader: "tu" }, maxCharsPerChunk: 10,
     });
 
     expect(chunks.length).toBeGreaterThan(1);
     for (const chunk of chunks) {
-      expect(chunk.context).toMatchObject({ description: "A trilogy", bookSummary: "Frodo walks" });
+      expect(chunk.context).toMatchObject({
+        description: "A trilogy", bookSummary: "Frodo walks", style: { reader: "tu" },
+      });
     }
   });
 

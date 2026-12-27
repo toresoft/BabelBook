@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { indexCodeBlocks } from "../../core/analyze/code.ts";
 import { extractCandidates } from "../../core/analyze/candidates.ts";
+import { decideStyle } from "../../core/translate/style.ts";
 import { buildPayload, parseResponse } from "../../core/translate/wire.ts";
 import type { TranslationUnit } from "../../core/epub/index.ts";
 import { fakeBackend, FAKE_MARKER } from "../engine/fake.ts";
@@ -47,6 +48,14 @@ describe("the deterministic backend", () => {
     // exclusions gate of the end-to-end tests depend on its taste.
     expect(index.marked).toEqual([]);
     expect(index.freed).toEqual([]);
+  });
+
+  it("answers the question about the book's style with a choice it was offered", async () => {
+    const asked = { units: [unit(1, "One")], style: {}, sourceLanguage: "en", backend: fakeBackend() };
+
+    expect(await decideStyle({ ...asked, targetLanguage: "it" }))
+      .toEqual({ past: "remoto", reader: "tu", tone: "[FAKE] tone" });
+    expect(await decideStyle({ ...asked, targetLanguage: "sv" })).toEqual({ tone: "[FAKE] tone" });
   });
 
   it("answers the translation question with the units it was given", async () => {
