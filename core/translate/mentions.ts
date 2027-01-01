@@ -86,6 +86,15 @@ export function mentions(text: string, term: string): boolean {
   return pattern !== null && text.search(pattern) !== -1;
 }
 
+/** Where the first one is, ending included, or null when there is none. */
+export function findMention(text: string, term: string): { start: number; end: number } | null {
+  const pattern = patternFor(term);
+  // `matchAll` works on a copy: `exec` would leave its place in a pattern that
+  // every other question shares.
+  const found = pattern === null ? undefined : text.matchAll(pattern).next().value;
+  return found === undefined ? null : { start: found.index, end: found.index + found[0].length };
+}
+
 /** How many times it does. */
 export function countMentions(text: string, term: string): number {
   const pattern = patternFor(term);

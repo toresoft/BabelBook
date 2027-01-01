@@ -1,0 +1,27 @@
+/*
+ * The column while the book waits for its terms.
+ *
+ * Narrower, and closer set: it is what the reader glances at between one term
+ * and the next. Its muted grey is the darker one, because on the tinted
+ * ground the usual one is too faint for text this small.
+ */
+.side--terms { --text-muted: var(--text-soft); --text-faint: var(--text-soft); gap: 1rem; padding: 1.25rem; }
+.side--terms > * { margin: 0; flex: none; }
+.side--terms .side__head { flex-wrap: nowrap; padding: 0; }
+.side--terms .side__identity { min-width: 0; }
+.side--terms .side__cover { width: 4.5rem; flex: none; }
+.side--terms .side__title { font-size: 1rem; font-weight: 600; }
+.side--terms .side__status, .side--terms .side__actions { padding: 0; }
+.side--terms .side__actions { margin-top: -0.4rem; }
+.side--terms .side__actions .btn { background: var(--surface); border-color: var(--line-strong); box-shadow: none; }
+.side--terms .side__facts, .side--terms .side__meta { gap: 0.5rem; }
+.side--terms .side__meta { margin-top: -0.5rem; }
+.side--terms .side__panel { border-top: 0; }
+.side--terms .side__fact-label {
+  font-size: 0.8125rem; font-weight: 400; letter-spacing: 0; text-transform: none;
+}
+.side--terms .side__fact-value { font-size: 0.8125rem; }
+.side__turn {
+  margin: 0; padding: 0.5rem 0.65rem; border-radius: 6px; font-size: 0.8125rem; font-weight: 600;
+  background: var(--warning-soft); color: var(--warning-soft-text);
+}

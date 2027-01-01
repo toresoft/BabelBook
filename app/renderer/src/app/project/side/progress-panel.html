@@ -2,7 +2,10 @@
   @for (p of phases(); track p.phase) {
     <li class="phases__row" [attr.data-testid]="'side-phase-' + p.phase">
       <span class="phases__rail" aria-hidden="true">
-        @switch (p.state) {
+        @switch (p.phase === yours() ? "yours" : p.state) {
+          @case ("yours") {
+            <span class="phases__dot phases__dot--yours"></span>
+          }
           @case ("running") {
             <!-- Not a `phases__dot`: this is the one mark daisyUI draws, and
                  it draws it as a background behind a mask. See the stylesheet. -->
@@ -38,9 +41,12 @@
 
       <div class="phases__body">
         <p class="phases__line">
-          <span class="phases__name">{{ t('phase.' + p.phase) }}</span>
+          <span class="phases__name" [class.phases__name--yours]="p.phase === yours()">{{ t('phase.' + p.phase) }}</span>
           <span class="phases__meta">
-            @switch (p.state) {
+            @switch (p.phase === yours() ? "yours" : p.state) {
+              @case ("yours") {
+                {{ t('phase.yours') }}
+              }
               @case ("done") {
                 @if (spanOf(p); as span) {
                   {{ t('phase.doneIn', { duration: span }) }}

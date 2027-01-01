@@ -1,5 +1,5 @@
 import { TestBed } from "@angular/core/testing";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import it_IT from "../../../../../locales/it.json";
 import type { TermRow } from "../../../../../shared/dto.js";
 import { IpcService } from "../../core/ipc.service";
@@ -10,11 +10,13 @@ const terms: TermRow[] = [
   {
     id: "t1", source: "Rivendell", target: null, rule: "dnt", origin: "extracted",
     approval: "pending", occurrences: 4, sense: null,
-    context: "The road to Rivendell was long.", note: null,
+    context: "The road to Rivendell was long. Nobody had walked it in years.",
+    excerpt: { before: "The road to ", term: "Rivendell", after: " was long." }, note: null,
   },
   {
     id: "t2", source: "dwarf", target: "nano", rule: "must", origin: "extracted",
-    approval: "pending", occurrences: 9, sense: null, context: "the dwarf spoke", note: null,
+    approval: "pending", occurrences: 1, sense: null, context: "the dwarf spoke",
+    excerpt: { before: "the ", term: "dwarf", after: " spoke" }, note: null,
   },
 ];
 
@@ -58,6 +60,60 @@ function mount(invoke = bridge(), events = bus()) {
 const calls = (invoke: ReturnType<typeof bridge>, channel: string) =>
   invoke.mock.calls.filter(([name]) => name === channel);
 
+/** Every batch of decisions sent, in order. */
+const decided = (invoke: ReturnType<typeof bridge>) =>
+  calls(invoke, "terms.decide").map(([, payload]) => (payload as { decisions: unknown[] }).decisions);
+
+const copy = it_IT.terms;
+
+/** The screen as a person has it: painted, and pressed by what it shows. */
+async function screen(options: {
+  gate?: boolean; list?: TermRow[]; answers?: Partial<Record<string, unknown>>;
+  refuse?: (channel: string) => unknown;
+} = {}) {
+  const answer = bridge({ ...(options.list === undefined ? {} : { "terms.list": options.list }), ...options.answers });
+  const invoke = vi.fn(async (channel: string, payload?: unknown) => {
+    const refusal = options.refuse?.(channel);
+    if (refusal !== undefined) throw refusal;
+    return answer(channel, payload);
+  }) as unknown as ReturnType<typeof bridge>;
+  const { fixture, events } = mount(invoke);
+  const left: number[] = [];
+  fixture.componentInstance.left.subscribe((count) => left.push(count));
+  fixture.componentRef.setInput("gate", options.gate ?? true);
+  const settle = async (): Promise<void> => {
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+  };
+  await settle();
+
+  const root = fixture.nativeElement as HTMLElement;
+  const get = <T extends HTMLElement = HTMLButtonElement>(testid: string): T | null =>
+    root.querySelector<T>(`[data-testid="${testid}"]`);
+  return {
+    fixture, invoke, events, left, get, settle,
+    rows: () => [...root.querySelectorAll("tbody tr")].map((row) => row.textContent ?? ""),
+    press: async (testid: string): Promise<void> => {
+      get(testid)!.click();
+      await settle();
+    },
+    write: async (testid: string, value: string): Promise<void> => {
+      const field = get<HTMLInputElement>(testid)!;
+      field.value = value;
+      field.dispatchEvent(new Event("change"));
+      await settle();
+    },
+  };
+}
+
+beforeAll(() => {
+  // jsdom has the element and not the method; what is tested here is what the
+  // question says and does, and the browser's own half is for the e2e.
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false; };
+});
+
 describe("Terms", () => {
   /*
    * The candidates are written when the extraction ends, and the gate is often
@@ -75,27 +131,231 @@ describe("Terms", () => {
     expect(invoke.mock.calls.filter(([name]) => name === "terms.list").length).toBe(before + 1);
   });
 
-  it("shows each candidate with the sentence it came from", async () => {
-    const { fixture } = mount();
-    await fixture.whenStable();
+  it("shows each candidate in the sentence it came from, and marks it there", async () => {
+    const { get, rows } = await screen();
 
     // A gate that shows only the bare word asks the user to recall a book
     // they may not have read.
-    const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain("Rivendell");
-    expect(text).toContain("The road to Rivendell was long.");
+    expect(rows()[0]).toContain("The road to Rivendell was long.");
+    expect(get("sentence-t1")!.querySelector("strong")!.textContent).toBe("Rivendell");
+    // The rest of the paragraph is one press away, not in the row.
+    expect(rows()[0]).not.toContain("Nobody had walked it in years.");
+  });
+
+  it("counts in the singular what is there once", async () => {
+    const { rows } = await screen();
+
+    expect(rows()[0]).toContain(copy.occurrences.replace("{{count}}", "4"));
+    expect(rows()[1]).toContain(copy.occurrencesOne);
+  });
+
+  it("opens the whole paragraph from the term's own name", async () => {
+    const { get, press } = await screen({ list: [{ ...terms[0]!, sense: "the valley" }] });
+
+    await press("details-t1");
+
+    expect(get("detail")!.textContent).toContain("Nobody had walked it in years.");
+    expect(get("detail")!.textContent).toContain("the valley");
+  });
+
+  /**
+   * The screen used to hold the decisions until a second button was pressed,
+   * except for "approve all", which did not wait: the same verdict was stored
+   * or lost depending on how it had been given.
+   */
+  it("stores a verdict as it is given", async () => {
+    const { invoke, press, get } = await screen();
+
+    await press("approve-t1");
+    await press("reject-t2");
+
+    expect(decided(invoke)).toEqual([[{ id: "t1", approval: "approved" }], [{ id: "t2", approval: "rejected" }]]);
+    expect(get("approve-t1")!.textContent).toContain(copy.approved);
+    expect(get("reject-t2")!.textContent).toContain(copy.rejected);
+    // A term nobody will impose has no rendering to write.
+    expect(get("target-t2")).toBeNull();
+    expect(calls(invoke, "run.approve")).toHaveLength(0);
+  });
+
+  it.each(["approve", "reject"])("takes a verdict back when %s is pressed twice", async (act) => {
+    const { invoke, press, get } = await screen();
+
+    await press(`${act}-t2`);
+    await press(`${act}-t2`);
+
+    expect(decided(invoke).at(-1)).toEqual([{ id: "t2", approval: "pending" }]);
+    expect(get("approve-t2")!.textContent).toContain(copy.approve);
+    expect(get("reject-t2")!.textContent).toContain(copy.reject);
+  });
+
+  it("keeps the last word of two presses made before the first was stored", async () => {
+    const waiting: Array<() => void> = [];
+    const answer = bridge();
+    const { fixture } = mount(vi.fn(async (channel: string, payload?: unknown) => {
+      if (channel === "terms.decide") await new Promise<void>((resolve) => { waiting.push(resolve); });
+      return answer(channel, payload);
+    }) as unknown as ReturnType<typeof bridge>);
+    fixture.componentRef.setInput("gate", true);
+    await fixture.whenStable();
+    const shown = () => fixture.componentInstance.seen().find((term) => term.id === "t1")!.approval;
+
+    const first = fixture.componentInstance.decide("t1", "approved");
+    const second = fixture.componentInstance.decide("t1", "rejected");
+    waiting[0]!();
+    await first;
+    expect(shown()).toBe("rejected");
+
+    waiting[1]!();
+    await second;
+    expect(shown()).toBe("rejected");
+    expect(fixture.componentInstance.edits()).toEqual({});
+  });
+
+  it("writes a rendering without deciding about the term", async () => {
+    const { invoke, write, get } = await screen();
+
+    await write("target-t2", "gnomo");
+
+    expect(decided(invoke)).toEqual([[{ id: "t2", approval: "pending", target: "gnomo" }]]);
+    expect(get<HTMLInputElement>("target-t2")!.value).toBe("gnomo");
+  });
+
+  it("offers a rendering only to a term that has one", async () => {
+    const { invoke, write, get } = await screen();
+    expect(get("target-t1")).toBeNull();
+
+    await write("rule-t1", "must");
+
+    expect(decided(invoke)).toEqual([[{ id: "t1", approval: "pending", rule: "must" }]]);
+    expect(get("target-t1")).not.toBeNull();
+  });
+
+  it("asks nothing about a change made at the gate, where nothing is translated yet", async () => {
+    const { invoke, press, write } = await screen();
+
+    await press("approve-t2");
+    await write("target-t2", "gnomo");
+
+    expect(calls(invoke, "terms.previewInvalidation")).toHaveLength(0);
+    expect(decided(invoke).at(-1)).toEqual([{ id: "t2", approval: "approved", target: "gnomo" }]);
   });
 
   it("sends every decision in one call, not one call per term", async () => {
-    const { fixture, invoke } = mount();
-    await fixture.whenStable();
+    const { invoke, press } = await screen();
 
-    await fixture.componentInstance.approveAll();
+    await press("approve-all");
 
-    const decided = calls(invoke, "terms.decide");
-    expect(decided).toHaveLength(1);
-    expect(decided[0]![1] as { decisions: unknown[] }).toMatchObject({
-      decisions: [{ id: "t1" }, { id: "t2" }],
+    expect(decided(invoke)).toEqual([[{ id: "t1", approval: "approved" }, { id: "t2", approval: "approved" }]]);
+  });
+
+  it("gives back the terms approved together, and only those", async () => {
+    const { invoke, press, get } = await screen({
+      list: [...terms, { ...terms[1]!, id: "t3", source: "elf", approval: "approved" }],
+    });
+    expect(get("undo")).toBeNull();
+
+    await press("approve-all");
+    expect(get("terms-left")!.textContent).toContain(copy.approvedNow.replace("{{count}}", "2"));
+    await press("undo");
+
+    expect(decided(invoke).at(-1)).toEqual([{ id: "t1", approval: "pending" }, { id: "t2", approval: "pending" }]);
+    expect(get("undo")).toBeNull();
+  });
+
+  it("narrows to what is left and to what is decided, as the verdicts are given", async () => {
+    const { press, rows, get } = await screen();
+    await press("approve-t1");
+
+    await press("filter-left");
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toContain("dwarf");
+
+    await press("approve-t2");
+    expect(rows()).toHaveLength(0);
+    expect(get("terms-empty")!.textContent).toContain(copy.allDecided);
+
+    await press("show-all");
+    expect(rows()).toHaveLength(2);
+  });
+
+  it("tells how many terms wait, to whoever shows the tab", async () => {
+    const { left, press } = await screen();
+    expect(left.at(-1)).toBe(2);
+
+    await press("approve-t1");
+    expect(left.at(-1)).toBe(1);
+  });
+
+  describe("going on", () => {
+    it("goes at once when every term has a verdict", async () => {
+      const { invoke, press, get } = await screen({ list: terms.map((term) => ({ ...term, approval: "rejected" as const })) });
+
+      await press("approve-gate");
+
+      expect(get("ask")).toBeNull();
+      expect(calls(invoke, "run.approve")).toEqual([["run.approve", { projectId: "p1", gate: "terms" }]]);
+    });
+
+    /**
+     * Production break: eleven terms nobody had decided, one press, and the
+     * book went on without any of them and without a word.
+     */
+    it("says which terms have no verdict before it goes on without them", async () => {
+      const { invoke, press, get } = await screen();
+
+      await press("approve-gate");
+
+      expect(calls(invoke, "run.approve")).toHaveLength(0);
+      expect(get("ask")!.textContent).toContain(copy.ask.title.replace("{{count}}", "2"));
+      expect(get("ask")!.textContent).toContain("Rivendell, dwarf");
+    });
+
+    it("approves them all and goes on, when that is the answer", async () => {
+      const { invoke, press } = await screen();
+      await press("approve-gate");
+      await press("ask-approve");
+
+      const order = invoke.mock.calls.map(([channel]) => channel);
+      expect(decided(invoke)).toEqual([[{ id: "t1", approval: "approved" }, { id: "t2", approval: "approved" }]]);
+      expect(order.indexOf("terms.decide")).toBeLessThan(order.indexOf("run.approve"));
+    });
+
+    it("goes on without them, when that is the answer", async () => {
+      const { invoke, press } = await screen();
+      await press("approve-gate");
+      await press("ask-go");
+
+      expect(decided(invoke)).toEqual([]);
+      expect(calls(invoke, "run.approve")).toHaveLength(1);
+    });
+
+    it("stays where it was, when the reader goes back to the terms", async () => {
+      const { invoke, press, get } = await screen();
+      await press("approve-gate");
+      await press("ask-back");
+
+      expect(get("ask")).toBeNull();
+      expect(calls(invoke, "run.approve")).toHaveLength(0);
+    });
+
+    /** The verdict was lost and the book went on as if it had been given. */
+    it("does not go on over a verdict that could not be stored", async () => {
+      let broken = true;
+      const { invoke, press, get } = await screen({
+        list: [terms[0]!],
+        refuse: (channel) => channel === "terms.decide" && broken ? { code: "DATABASE_BUSY" } : undefined,
+      });
+
+      await press("approve-t1");
+      expect(get("terms-failure")!.textContent).toContain(copy.failed);
+      await press("approve-gate");
+      expect(calls(invoke, "run.approve")).toHaveLength(0);
+
+      broken = false;
+      await press("retry");
+      expect(get("terms-failure")).toBeNull();
+      await press("approve-gate");
+      expect(calls(invoke, "run.approve")).toHaveLength(1);
     });
   });
 
@@ -110,7 +370,7 @@ describe("Terms", () => {
     const { fixture } = mount(invoke);
     await fixture.whenStable();
 
-    await fixture.componentInstance.edit("t1", { target: "Forravalle" });
+    await fixture.componentInstance.edit("t1", { target: "Forravalle", rule: "must" });
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -175,6 +435,16 @@ describe("Terms", () => {
     expect(fixture.nativeElement.querySelector("[data-testid=invalidation]")).not.toBeNull();
   });
 
+  it("goes back to the rendering that was there when the change is called off", async () => {
+    const { fixture, invoke, press } = await restaged();
+
+    await press("dismiss-invalidation");
+
+    expect(fixture.componentInstance.edits()).toEqual({});
+    expect(fixture.nativeElement.querySelector("[data-testid=target-t1]")).toBeNull();
+    expect(calls(invoke, "terms.decide")).toHaveLength(0);
+  });
+
   /** The last edit used to answer for all of them: the first term's units kept the old word. */
   it("counts every term changed, not only the last one touched", async () => {
     const { fixture, invoke } = await restaged();
@@ -237,8 +507,7 @@ describe("Terms", () => {
     };
     await fixture.whenStable();
     fixture.detectChanges();
-    await press("edit-t2");
-    await press("detail-approve-t2");
+    await press("approve-t2");
     return { fixture, invoke, press };
   }
 
@@ -265,18 +534,6 @@ describe("Terms", () => {
     expect(fixture.nativeElement.querySelector("[data-testid=invalidation]")).toBeNull();
   });
 
-  it("unblocks the machine only after the decisions are stored", async () => {
-    const { fixture, invoke } = mount();
-    await fixture.whenStable();
-    fixture.componentInstance.decide("t1", "approved");
-
-    await fixture.componentInstance.approveGate();
-
-    const order = invoke.mock.calls.map(([channel]) => channel);
-    expect(order.indexOf("terms.decide")).toBeLessThan(order.indexOf("run.approve"));
-    expect(calls(invoke, "run.approve")[0]![1]).toMatchObject({ gate: "terms" });
-  });
-
   it("writes no sentence of its own: every label comes from the catalogue", async () => {
     const { fixture } = mount();
     await fixture.whenStable();
@@ -287,7 +544,7 @@ describe("Terms", () => {
     // would render as the key itself.
     const text = fixture.nativeElement.textContent as string;
     const catalogue = it_IT as unknown as { terms: Record<string, string> };
-    expect(text).toContain(catalogue.terms["approveAll"]);
+    expect(text).toContain(catalogue.terms["approveRest"]!.replace("{{count}}", "2"));
     expect(text).toContain(catalogue.terms["title"]);
     expect(text).not.toContain("terms.");
   });

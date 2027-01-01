@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { TermRow, TermRule } from "../../shared/dto.ts";
 import { BabelError } from "../../../core/errors.ts";
 import { mentions, renders } from "../../../core/translate/mentions.ts";
+import { excerptOf, plainText } from "./excerpt.ts";
 
 export type { TermRow, TermRule } from "../../shared/dto.ts";
 
@@ -18,7 +19,8 @@ export class TermError extends BabelError {
 
 export interface TermDecision {
   id: string;
-  approval: "approved" | "rejected";
+  /** `pending` is a verdict taken back: the term goes to the gate again. */
+  approval: TermRow["approval"];
   target?: string | null;
   rule?: TermRule;
   note?: string | null;
@@ -92,7 +94,8 @@ function toTerm(row: Row, occurrences: number, context: string | null): TermRow 
     approval: row.approval_state,
     occurrences,
     sense: row.sense,
-    context,
+    context: context === null ? null : plainText(context),
+    excerpt: excerptOf(context, row.source),
     note: row.note,
   };
 }
@@ -188,7 +191,7 @@ export function decideTerms(
       if (decision.approval === "approved") {
         forgetOverruled(db, projectId, { source: current.source, target, rule });
       }
-      counts[decision.approval]++;
+      if (decision.approval !== "pending") counts[decision.approval]++;
     }
     db.exec("COMMIT");
   } catch (error) {

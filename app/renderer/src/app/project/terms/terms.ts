@@ -1,42 +1,43 @@
 import {
-  ChangeDetectionStrategy, Component, computed, effect, inject, input, OnDestroy, output, signal,
+  ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input, OnDestroy, output, signal,
+  viewChild,
 } from "@angular/core";
-import { FormsModule } from "@angular/forms";
-import { TranslocoDirective, TranslocoService } from "@jsverse/transloco";
+import { TranslocoDirective } from "@jsverse/transloco";
 import type { GlossaryView, TermRow, TermRule } from "../../../../../shared/dto.js";
 import { IpcService } from "../../core/ipc.service";
 import { Detail } from "../detail";
-import { GAP, pageItems, type PageItem } from "../pages";
 
-/** What the user has changed about a term but not yet saved. */
+type Approval = TermRow["approval"];
+
+/** What the user has changed about a term and the main process has not stored yet. */
 interface Edit {
   target?: string | null;
   rule?: TermRule;
-  approval?: "approved" | "rejected";
+  approval?: Approval;
 }
 
-/** The states the filter offers, in the order it offers them. */
-const APPROVALS = ["pending", "approved", "rejected"] as const;
+/** What the list can be narrowed to, in the order it is offered. */
+const FILTERS = ["all", "left", "made"] as const;
+type Filter = (typeof FILTERS)[number];
 
-/** Term, rendering, state, and what can be done about it. */
-const COLUMNS = "minmax(0, 1.1fr) minmax(0, 1.4fr) 7rem minmax(0, 12rem)";
-
-const PAGE_SIZES = [10, 20, 30] as const;
+const RULES = ["must", "prefer", "dnt"] as const;
 
 /**
  * The terms gate.
  *
- * Two rules shape it. Decisions go in one call, because approving forty terms
- * is one decision about a screenful and forty transactions would leave the
- * gate half-answered if one failed in the middle. And any change that would
- * throw away existing translations shows what it costs first: the prototype
- * discarded the whole session at every change of configuration, and the price
- * of that arrived on the invoice.
+ * Three rules shape it. A decision is stored as it is made: held back until a
+ * second button, the same verdict was kept or lost depending on how it had
+ * been given. Decisions taken together go in one call, because approving forty
+ * terms is one decision about a screenful and forty transactions would leave
+ * the gate half-answered if one failed in the middle. And a change that would
+ * throw away existing translations waits, and shows what it costs first: the
+ * prototype discarded the whole session at every change of configuration, and
+ * the price of that arrived on the invoice.
  */
 @Component({
   selector: "bb-terms",
   standalone: true,
-  imports: [Detail, FormsModule, TranslocoDirective],
+  imports: [Detail, TranslocoDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./terms.html",
   styleUrls: ["../list.css", "./terms.css"],
@@ -50,15 +51,14 @@ export class Terms implements OnDestroy {
   readonly gate = input(false);
   /** What stopped the run from going on; null as it is asked again. */
   readonly refused = output<unknown>();
-  readonly approvals = APPROVALS;
-  readonly columns = COLUMNS;
-  readonly pageSizes = PAGE_SIZES;
-  readonly gap = GAP;
+  /** How many terms have no verdict, for the tab that carries the count. */
+  readonly left = output<number>();
+  readonly filters = FILTERS;
+  readonly rules = RULES;
 
   readonly terms = signal<TermRow[]>([]);
   readonly glossaries = signal<GlossaryView[]>([]);
   readonly edits = signal<Record<string, Edit>>({});
-  readonly saving = signal(false);
   readonly failure = signal<string | null>(null);
 
   /** What a staged change would undo, asked before it is applied. */
@@ -66,47 +66,52 @@ export class Terms implements OnDestroy {
     { units: string[]; cost: { tokensIn: number; tokensOut: number } | null } | null
   >(null);
 
-  readonly pending = computed(() => this.terms().filter((term) => term.approval === "pending"));
-  readonly decided = computed(() => Object.keys(this.edits()).length);
+  /** True from the press that goes on to the machine's answer, or a second press would go twice. */
+  readonly going = signal(false);
+  /** Whether the question about the terms without a verdict is on screen. */
+  readonly asking = signal(false);
+  /** The terms the last press approved together, for as long as it can be taken back. */
+  readonly together = signal<string[]>([]);
 
-  readonly approval = signal("");
+  /** Every term as the screen shows it: what is stored, and what was changed on top. */
+  readonly seen = computed(() => {
+    const edits = this.edits();
+    return this.terms().map((term) => (term.id in edits ? { ...term, ...edits[term.id] } : term));
+  });
+  readonly pending = computed(() => this.seen().filter((term) => term.approval === "pending"));
+  readonly pendingNames = computed(() => this.pending().map((term) => term.source).join(", "));
+  readonly counts = computed<Record<Filter, number>>(() => {
+    const all = this.seen().length;
+    const left = this.pending().length;
+    return { all, left, made: all - left };
+  });
+
+  readonly filter = signal<Filter>("all");
   readonly query = signal("");
-  readonly pageSize = signal<number>(20);
-  readonly page = signal(1);
   /** The term being read in full, if any: one at a time, like a form. */
   readonly open = signal<string | null>(null);
   readonly opened = computed(() =>
-    this.terms().find((term) => term.id === this.open()) ?? null);
+    this.seen().find((term) => term.id === this.open()) ?? null);
 
   /**
-   * The rows the filter and the search leave, judged on what the row shows —
-   * `view`, not the stored term — so a term approved a moment ago leaves the
-   * "to decide" list the moment it is decided, and not at the next save.
+   * The rows the filter and the search leave, judged on what the row shows,
+   * so a term leaves the "to decide" list the moment it is decided.
    */
-  readonly visible = computed(() => {
-    const approval = this.approval();
+  readonly rows = computed(() => {
+    const filter = this.filter();
     const query = this.query().trim().toLowerCase();
-    return this.terms().filter((term) => {
-      const shown = this.view(term);
-      if (approval !== "" && shown.approval !== approval) return false;
-      if (query === "") return true;
-      return `${term.source} ${shown.target ?? ""} ${term.context ?? ""}`
-        .toLowerCase().includes(query);
+    return this.seen().filter((term) => {
+      if (filter !== "all" && (filter === "left") !== (term.approval === "pending")) return false;
+      return query === ""
+        || `${term.source} ${term.target ?? ""} ${term.context ?? ""}`.toLowerCase().includes(query);
     });
   });
 
-  readonly pageCount = computed(() =>
-    Math.max(1, Math.ceil(this.visible().length / this.pageSize())));
-  readonly rows = computed(() => {
-    const from = (Math.min(this.page(), this.pageCount()) - 1) * this.pageSize();
-    return this.visible().slice(from, from + this.pageSize());
-  });
-  readonly pages = computed<PageItem[]>(() => pageItems(this.page(), this.pageCount()));
-  readonly narrowed = computed(() => this.approval() !== "" || this.query() !== "");
-
   #ipc = inject(IpcService);
   #off: Array<() => void> = [];
-  #transloco = inject(TranslocoService);
+  /** Settles when every decision already on its way has been answered. */
+  #sending: Promise<unknown> = Promise.resolve();
+  private readonly question = viewChild<ElementRef<HTMLDialogElement>>("question");
 
   constructor() {
     // The input arrives after construction, so the load is an effect on it
@@ -114,6 +119,13 @@ export class Terms implements OnDestroy {
     effect(() => {
       const id = this.projectId();
       if (id !== "") void this.reload(id);
+    });
+    effect(() => this.left.emit(this.pending().length));
+    // As a modal and not with the attribute: the browser then keeps the focus
+    // inside the question and hands it back to the button that asked it.
+    effect(() => {
+      const question = this.question()?.nativeElement;
+      if (question !== undefined && !question.open) question.showModal();
     });
 
     // The candidates arrive when the extraction ends, and the gate may already be
@@ -136,133 +148,131 @@ export class Terms implements OnDestroy {
     this.glossaries.set(glossaries);
   }
 
-  /** What a row shows: the stored term with whatever the user changed on top. */
-  view(term: TermRow): TermRow & { approval: TermRow["approval"] } {
-    const edit = this.edits()[term.id];
-    if (edit === undefined) return term;
-    return {
-      ...term,
-      ...(edit.target === undefined ? {} : { target: edit.target }),
-      ...(edit.rule === undefined ? {} : { rule: edit.rule }),
-      ...(edit.approval === undefined ? {} : { approval: edit.approval }),
-    };
-  }
-
-  stage(id: string, edit: Edit): void {
-    this.edits.update((all) => ({ ...all, [id]: { ...all[id], ...edit } }));
-  }
-
   /**
-   * Approving what is approved already is how somebody insists on a term the
-   * book did not follow, so it asks what an edit asks. Taken in silence, it
-   * looked like an order and redid nothing. At the gate there is nothing to
-   * redo yet, whatever a term's state.
+   * The verdict a button gives, or takes back when the term has it already.
+   *
+   * Except that approving what is approved already, once the book has been
+   * through the gate, is how somebody insists on a term it did not follow: it
+   * asks what an edit asks. Taken in silence, it looked like an order and
+   * redid nothing. At the gate there is nothing to redo yet.
    */
   async decide(id: string, approval: "approved" | "rejected"): Promise<void> {
-    this.stage(id, { approval });
-    if (approval === "approved" && !this.gate()) await this.#preview(id);
+    const given = this.seen().find((term) => term.id === id)?.approval === approval;
+    const insists = approval === "approved" && !this.gate();
+    await this.#change(id, { approval: given && !insists ? "pending" : approval });
   }
 
   /** Changes a rendering, and asks what that would undo. */
   async edit(id: string, patch: { target?: string | null; rule?: TermRule }): Promise<void> {
-    this.stage(id, patch);
-    await this.#preview(id);
+    await this.#change(id, patch);
+  }
+
+  async #change(id: string, patch: Edit): Promise<void> {
+    this.together.set([]);
+    this.edits.update((all) => ({ ...all, [id]: { ...all[id], ...patch } }));
+    const waiting = this.#undoing();
+    if (!waiting.includes(id)) {
+      await this.#send([id]);
+      // The warning counted this one too, if it was up.
+      if (this.invalidation() !== null) await this.#preview(waiting);
+      return;
+    }
+    if (!(await this.#preview(waiting))) await this.#send(waiting);
   }
 
   /**
-   * What saving would redo, if this term is one of those it would redo for.
-   *
-   * Only for a term that was already approved: an edit to something still
-   * pending cannot invalidate anything, because nothing was translated under
-   * it yet, and asking would be a question with a known answer.
-   *
-   * It asks about every approved term staged so far, because one press of save
-   * applies them all: asking about the last alone announced its units and left
-   * the others' translations carrying the old word.
+   * The changes that could undo translations: to a term that was approved, and
+   * still is, in a book past the gate. Anything else cannot, because nothing
+   * was translated under it, and asking would be a question with a known answer.
    */
-  async #preview(id: string): Promise<void> {
-    const staged = this.edits();
-    const termIds = this.terms()
-      .filter((row) => row.approval === "approved" && row.id in staged)
-      .map((row) => row.id);
-    if (!termIds.includes(id)) return;
+  #undoing(): string[] {
+    if (this.gate()) return [];
+    const edits = this.edits();
+    return this.terms()
+      .filter((term) => term.approval === "approved" && term.id in edits
+        && (edits[term.id]!.approval ?? "approved") === "approved")
+      .map((term) => term.id);
+  }
 
+  /**
+   * What applying these would redo, and whether it is anything.
+   *
+   * About every change that waits, because one press applies them all: asking
+   * about the last alone announced its units and left the others' translations
+   * carrying the old word.
+   */
+  async #preview(termIds: string[]): Promise<boolean> {
+    if (termIds.length === 0) {
+      this.invalidation.set(null);
+      return false;
+    }
     const preview = await this.#ipc.invoke("terms.previewInvalidation", {
       projectId: this.projectId(), termIds,
     });
     this.invalidation.set(preview.units.length === 0 ? null : preview);
+    return preview.units.length > 0;
   }
 
+  /** Applies what the warning announced, and redoes it. */
+  async confirm(): Promise<void> {
+    await this.#send(this.#undoing(), this.invalidation()?.units);
+  }
+
+  /** Calls the change off: what was written goes, and the row says again what is stored. */
   dismiss(): void {
+    const waiting = new Set(this.#undoing());
     this.invalidation.set(null);
+    this.edits.update((all) => Object.fromEntries(Object.entries(all).filter(([id]) => !waiting.has(id))));
   }
 
-  /** What the row says the term becomes: a rule, or the rendering it asks for. */
-  rendering(term: TermRow): string {
-    const shown = this.view(term);
-    if (shown.rule === "dnt") return this.#transloco.translate("terms.rules.dnt");
-    return shown.target ?? "—";
-  }
-
-  toggle(id: string): void {
-    this.open.update((current) => (current === id ? null : id));
-  }
-
-  onApproval(approval: string): void {
-    this.page.set(1);
-    this.approval.set(approval);
-  }
-
-  onQuery(query: string): void {
-    this.page.set(1);
-    this.query.set(query);
-  }
-
-  goto(page: number): void {
-    this.page.set(Math.min(Math.max(1, page), this.pageCount()));
-  }
-
-  onPageSize(size: number): void {
-    const first = (this.page() - 1) * this.pageSize();
-    this.pageSize.set(size);
-    this.page.set(Math.floor(first / size) + 1);
-  }
-
-  /** Which rows of how many, in the reader's own figures. */
-  range(): string {
-    const total = this.visible().length;
-    const from = total === 0 ? 0 : (Math.min(this.page(), this.pageCount()) - 1) * this.pageSize() + 1;
-    return this.#transloco.translate("list.range", {
-      from, to: Math.min(from + this.rows().length - 1, total), total,
-    });
-  }
-
-  /** Approves everything still pending, in one call. */
+  /** Approves everything still without a verdict, in one call. */
   async approveAll(): Promise<void> {
-    const decisions = this.pending().map((term) => ({ id: term.id, approval: "approved" as const }));
-    if (decisions.length === 0) return;
-    await this.send(decisions);
+    const ids = this.pending().map((term) => term.id);
+    if (await this.#together(ids, "approved")) this.together.set(ids);
   }
 
-  async save(): Promise<void> {
-    const staged = this.edits();
-    const decisions = Object.entries(staged)
-      .map(([id, edit]) => ({
-        id,
-        approval: edit.approval ?? "approved" as const,
-        ...(edit.target === undefined ? {} : { target: edit.target }),
-        ...(edit.rule === undefined ? {} : { rule: edit.rule }),
-      }));
-    if (decisions.length === 0) return;
-    await this.send(decisions, this.invalidation()?.units);
+  async undo(): Promise<void> {
+    const ids = this.together();
+    this.together.set([]);
+    await this.#together(ids, "pending");
   }
 
-  /** `retranslate` is what the warning announced, and only a press under that warning sends it. */
-  async send(decisions: Array<{
-    id: string; approval: "approved" | "rejected"; target?: string | null; rule?: TermRule;
-  }>, retranslate?: string[]): Promise<void> {
-    this.saving.set(true);
-    this.failure.set(null);
+  async #together(ids: string[], approval: Approval): Promise<boolean> {
+    this.edits.update((all) => ({
+      ...all, ...Object.fromEntries(ids.map((id) => [id, { ...all[id], approval }])),
+    }));
+    return this.#send(ids);
+  }
+
+  /** Sends again what was refused. What waits for its own confirmation is not that. */
+  async retry(): Promise<boolean> {
+    const waiting = this.invalidation() === null ? [] : this.#undoing();
+    return this.#send(Object.keys(this.edits()).filter((id) => !waiting.includes(id)));
+  }
+
+  /**
+   * Stores the changes to these terms, and says whether it could.
+   *
+   * `retranslate` is what the warning announced, and only a press under that
+   * warning sends it.
+   */
+  #send(ids: string[], retranslate?: string[]): Promise<boolean> {
+    const sent = this.#store(ids, retranslate);
+    this.#sending = Promise.all([this.#sending, sent]);
+    return sent;
+  }
+
+  async #store(ids: string[], retranslate?: string[]): Promise<boolean> {
+    const edits = this.edits();
+    const approvals = new Map(this.seen().map((term) => [term.id, term.approval]));
+    const decisions = ids.filter((id) => id in edits && approvals.has(id)).map((id) => ({
+      id,
+      approval: approvals.get(id)!,
+      ...(edits[id]!.target === undefined ? {} : { target: edits[id]!.target }),
+      ...(edits[id]!.rule === undefined ? {} : { rule: edits[id]!.rule }),
+    }));
+    if (decisions.length === 0) return true;
+
     try {
       // One call. Forty separate transactions leave the gate half-answered
       // when one of them fails, and nothing downstream can tell that apart
@@ -271,36 +281,77 @@ export class Terms implements OnDestroy {
         projectId: this.projectId(), decisions,
         ...(retranslate === undefined ? {} : { retranslate }),
       });
-
-      if (retranslate !== undefined) {
-        this.invalidation.set(null);
-        this.refused.emit(null);
-      }
-      // Only what was sent: approving the pending terms says nothing about an
-      // edit still waiting for its own confirmation.
-      const sent = new Set(decisions.map((decision) => decision.id));
-      this.edits.update((all) =>
-        Object.fromEntries(Object.entries(all).filter(([id]) => !sent.has(id))));
-      await this.reload();
     } catch (error) {
       this.failure.set((error as { code?: string }).code ?? "unknown");
       // With units to redo, saving is also starting, and what stopped it has a
       // name: another book on the engine, a key that cannot be read.
       if (retranslate !== undefined) this.refused.emit(error);
-    } finally {
-      this.saving.set(false);
+      return false;
     }
+
+    this.failure.set(null);
+    if (retranslate !== undefined) {
+      this.invalidation.set(null);
+      this.refused.emit(null);
+    }
+    // Written into the list instead of asking for it again: counting every term
+    // in every paragraph is not work to repeat at each press, and a list that
+    // comes back sorted moves the next row from under the pointer.
+    const stored = new Map(decisions.map((decision) => [decision.id, decision]));
+    this.terms.update((all) => all.map((term) =>
+      stored.has(term.id) ? { ...term, ...stored.get(term.id) } : term));
+    // Only what was sent, as it was sent: a second press on the same term may
+    // have been made while the first was on its way.
+    this.edits.update((all) => Object.fromEntries(
+      Object.entries(all).filter(([id, edit]) => !stored.has(id) || edit !== edits[id])));
+    return true;
   }
 
-  /** Unblocks the machine. Separate from saving: deciding is not committing. */
-  async approveGate(): Promise<void> {
-    await this.save();
+  /**
+   * On to the next phase, if there is nothing to say first.
+   *
+   * A term without a verdict is dropped by everything that follows, so a press
+   * made without noticing them is a question answered by accident.
+   */
+  async proceed(): Promise<void> {
+    await this.#sending;
+    if (this.failure() !== null && !(await this.retry())) return;
+    if (this.pending().length > 0) this.asking.set(true);
+    else await this.#go();
+  }
+
+  async approveAndGo(): Promise<void> {
+    this.back();
+    if (await this.#together(this.pending().map((term) => term.id), "approved")) await this.#go();
+  }
+
+  async goAnyway(): Promise<void> {
+    this.back();
+    await this.#go();
+  }
+
+  back(): void {
+    this.question()?.nativeElement.close();
+    this.asking.set(false);
+  }
+
+  /** Unblocks the machine, once everything decided is stored. */
+  async #go(): Promise<void> {
+    if (this.going()) return;
+    this.going.set(true);
     this.refused.emit(null);
     try {
       await this.#ipc.invoke("run.approve", { projectId: this.projectId(), gate: "terms" });
     } catch (error) {
       this.refused.emit(error);
+    } finally {
+      this.going.set(false);
     }
+  }
+
+  showAll(): void {
+    this.filter.set("all");
+    this.query.set("");
   }
 
   async promote(id: string, glossaryId: string): Promise<void> {

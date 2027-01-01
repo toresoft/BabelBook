@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countMentions, mentions, renders } from "../translate/mentions.ts";
+import { countMentions, findMention, mentions, renders } from "../translate/mentions.ts";
 
 describe("mentions", () => {
   /**
@@ -140,5 +140,20 @@ describe("renders", () => {
 
   it("refuses a text the rendering is not in", () => {
     expect(renders("Ruscello in piena.", "torrente")).toBe(false);
+  });
+});
+
+/** Where it is, for a screen that shows the sentence and marks the word in it. */
+describe("findMention", () => {
+  it("says where the first one starts, and ends it where the book does", () => {
+    const text = "Then the Dwarfs sang, and a dwarf danced.";
+    const found = findMention(text, "dwarf")!;
+
+    expect(text.slice(found.start, found.end)).toBe("Dwarfs");
+  });
+
+  it("finds nothing where `mentions` finds nothing", () => {
+    expect(findMention("It consists of parts.", "ts")).toBeNull();
+    expect(findMention("Anything at all.", " ")).toBeNull();
   });
 });

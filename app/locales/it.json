@@ -108,7 +108,11 @@
         "cancelled": "Fase annullata: {{phase}}",
         "left": "Fase rimasta in sospeso: {{phase}}"
       }
-    }
+    },
+    "editSettings": "Modifica impostazioni",
+    "pause": "Metti in pausa",
+    "yourTurn": "Aspetta i tuoi termini",
+    "tokensBoth": "{{tokensIn}} + {{tokensOut}}"
   },
   "phase": {
     "analyze": "Analisi del libro",
@@ -120,7 +124,8 @@
     "running": "in corso",
     "waiting": "in attesa",
     "failed": "errore",
-    "doneIn": "fatto in {{duration}}"
+    "doneIn": "fatto in {{duration}}",
+    "yours": "tocca a te"
   },
   "alerts": {
     "paused": "La corsa si è messa in pausa",
@@ -288,46 +293,85 @@
     "failed": "Non è stato possibile salvare l'impostazione."
   },
   "terms": {
-    "title": "Termini",
-    "lead": "{{count}} termini da decidere. La traduzione li rispetterà.",
+    "title": "Come vuoi rendere questi termini?",
+    "lead": "Un termine approvato resta uguale in tutto il libro. Senza decisione, sceglie il modello.",
     "empty": "Nessun termine estratto per questo libro.",
-    "allApprovals": "Tutti gli stati",
-    "columns": {
-      "term": "Termine",
-      "rendering": "Resa",
-      "state": "Stato"
+    "show": "Mostra",
+    "filters": {
+      "all": "Tutti",
+      "left": "Da decidere",
+      "made": "Decisi"
     },
-    "occurrences": "{{count}} occorrenze",
+    "search": "Cerca un termine",
+    "columns": {
+      "term": "Nel libro",
+      "rendering": "Nella traduzione",
+      "decision": "Decisione"
+    },
+    "occurrences": "{{count}} volte",
+    "occurrencesOne": "1 volta",
     "origin": {
       "glossary": "dal glossario",
       "extracted": "estratto",
       "manual": "tuo"
     },
-    "approval": {
-      "pending": "da decidere",
-      "approved": "approvato",
-      "rejected": "rifiutato"
-    },
-    "rule": "Regola",
     "rules": {
       "dnt": "Non tradurre",
       "prefer": "Resa preferita",
       "must": "Resa obbligatoria"
     },
-    "target": "Resa",
+    "ruleShort": {
+      "dnt": "Non tradurre",
+      "prefer": "Preferita",
+      "must": "Obbligatoria"
+    },
+    "targetOf": "Resa di {{term}}",
+    "ruleOf": "Regola per {{term}}",
+    "decisionOn": "Decisione su {{term}}",
     "context": "Contesto",
+    "details": "Dettagli di {{term}}",
     "approve": "Approva",
+    "approved": "Approvato",
     "reject": "Rifiuta",
-    "edit": "Modifica",
+    "rejected": "Rifiutato",
+    "approveTerm": "Approva {{term}}",
+    "approvedTerm": "Approvato: {{term}}",
+    "rejectTerm": "Rifiuta {{term}}",
+    "rejectedTerm": "Rifiutato: {{term}}",
+    "takeBack": "Togli la decisione",
+    "insist": "Rifai i paragrafi con questo termine",
+    "modelChooses": "Sceglie il modello",
     "promote": "Promuovi a glossario…",
-    "approveAll": "Approva tutti",
-    "save": "Salva {{count}} decisioni",
+    "left": "{{count}} termini senza decisione",
+    "leftOne": "1 termine senza decisione",
+    "leftNone": "Tutti i termini hanno una decisione.",
+    "approvedNow": "{{count}} termini approvati.",
+    "approvedNowOne": "1 termine approvato.",
+    "undo": "Annulla",
+    "approveRest": "Approva i restanti {{count}}",
+    "approveLast": "Approva l'ultimo",
     "approveGate": "Salva e prosegui",
+    "ask": {
+      "title": "{{count}} termini non hanno una decisione",
+      "titleOne": "1 termine non ha una decisione",
+      "body": "Se prosegui così, il modello li rende come crede, e la resa può non essere la stessa in tutto il libro.",
+      "bodyOne": "Se prosegui così, il modello lo rende come crede, e la resa può non essere la stessa in tutto il libro.",
+      "approve": "Approva tutti e {{count}} e prosegui",
+      "approveOne": "Approvalo e prosegui",
+      "go": "Prosegui senza approvarli",
+      "goOne": "Prosegui senza approvarlo",
+      "back": "Torna ai termini"
+    },
+    "allDecided": "Hai deciso tutti i termini.",
+    "noneDecided": "Non hai ancora deciso nessun termine.",
+    "noMatch": "Nessun termine corrisponde alla ricerca.",
+    "showAll": "Mostra tutti i termini",
     "invalidates": "Questa modifica ritraduce {{units}} unità già tradotte.",
     "invalidationCost": "Circa {{tokensIn}} token in ingresso e {{tokensOut}} in uscita.",
     "confirmChange": "Applica comunque",
     "cancel": "Annulla",
-    "failed": "Non è stato possibile salvare le decisioni."
+    "failed": "Non è stato possibile salvare le decisioni.",
+    "retry": "Riprova"
   },
   "exclusions": {
     "title": "Esclusioni",

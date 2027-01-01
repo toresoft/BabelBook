@@ -93,15 +93,43 @@ test("a person walks the book through both gates", async () => {
   // this assertion is about.
   await until(window, "waiting-terms");
   await expect(window.getByTestId("terms")).toBeVisible();
-  await expect(window.getByTestId("terms").locator(".table__row").first()).toBeVisible();
+  const terms = window.getByTestId("terms").locator("tbody tr");
+  await expect(terms.first()).toBeVisible();
+  const waiting = await terms.count();
 
   // Approving is what the gate is for. Pressing "continue" without deciding
   // leaves every candidate pending, and pending terminology is dropped: the
-  // run would proceed having been asked a question it never answered.
-  await window.getByTestId("approve-all").click();
-  await expect(window.getByTestId("terms").locator(".table__row").first())
-    .toContainText(label(it, "terms.approval.approved"));
+  // run would proceed having been asked a question it never answered. So it
+  // asks, and the focus is in the question: Escape is the way back from it.
   await window.getByTestId("approve-gate").click();
+  await expect(window.getByTestId("ask")).toBeVisible();
+  expect(await window.evaluate(() => document.activeElement?.closest("[data-testid=ask]") !== null)).toBe(true);
+  await window.keyboard.press("Escape");
+  await expect(window.getByTestId("ask")).toHaveCount(0);
+  await expect(window.getByTestId("approve-gate")).toBeFocused();
+  expect((await projects(window))[0]?.state).toBe("waiting-terms");
+
+  // A verdict is stored as it is given, and the way back from it is too: what
+  // the database holds is what the row says, with no second button to press.
+  const verdicts = (): Record<string, number> => {
+    const db = new DatabaseSync(join(dir, "babelbook.db"), { readOnly: true });
+    try {
+      return Object.fromEntries((db.prepare(
+        "SELECT approval_state AS state, count(*) AS n FROM term GROUP BY approval_state",
+      ).all() as unknown as Array<{ state: string; n: number }>).map((row) => [row.state, row.n]));
+    } finally {
+      db.close();
+    }
+  };
+  const approve = terms.first().locator("button[data-testid^=approve-]");
+  await approve.click();
+  await expect(approve).toContainText(label(it, "terms.approved"));
+  await expect.poll(verdicts).toEqual({ approved: 1, ...(waiting > 1 ? { pending: waiting - 1 } : {}) });
+  await approve.click();
+  await expect.poll(verdicts).toEqual({ pending: waiting });
+
+  await window.getByTestId("approve-gate").click();
+  await window.getByTestId("ask-approve").click();
 
   await until(window, "waiting-code");
   await expect(window.getByTestId("exclusions")).toBeVisible();
@@ -160,6 +188,7 @@ test("editing a term after the run says what it would undo, then does it again",
   // Straight through both gates: this test is about what happens afterwards.
   await until(window, "waiting-terms");
   await window.getByTestId("approve-all").click();
+  await expect(window.getByTestId("undo")).toBeVisible();
   await window.getByTestId("approve-gate").click();
   await until(window, "waiting-code");
   await window.getByTestId("approve-exclusions").click();
@@ -173,17 +202,14 @@ test("editing a term after the run says what it would undo, then does it again",
   // Named, not taken by position: the term that appears in both paragraphs is
   // the one whose count this test is about, and which row it lands in is an
   // ordering detail that would make the assertion lie if it changed.
-  const rivendell = window.getByTestId("terms").locator(".table__row")
-    .filter({ has: window.locator("p.table__strong", { hasText: /^Rivendell$/ }) })
+  const rivendell = window.getByTestId("terms").locator("tbody tr")
+    .filter({ has: window.locator("button[data-testid^=details-]", { hasText: /^Rivendell$/ }) })
     .first();
   await expect(rivendell).toBeVisible();
   await expect(rivendell).toContainText(label(it, "terms.occurrences").replace("{{count}}", "2"));
 
-  // The rendering is changed where it is edited. The row used to carry the
-  // rule itself; since the tabs moved onto daisyUI's controls it opens the
-  // term's own dialog, and the rule lives in there.
-  await rivendell.click();
-  await window.locator("select[data-testid^=rule-]").selectOption("must");
+  // The rendering is changed where it is read, in the row itself.
+  await rivendell.locator("select[data-testid^=rule-]").selectOption("must");
 
   const warning = window.getByTestId("invalidation");
   await expect(warning).toBeVisible();
@@ -195,7 +221,6 @@ test("editing a term after the run says what it would undo, then does it again",
   // And then it is accepted, which is where this test used to stop and the
   // book used to break: the two translations went, nothing made them again,
   // and the next download put those paragraphs back in English.
-  await window.locator("bb-detail").getByTestId("detail-close").click();
   await window.getByTestId("confirm-invalidation").click();
   await expect(warning).toHaveCount(0);
 

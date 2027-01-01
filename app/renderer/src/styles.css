@@ -1,4 +1,7 @@
 @import "tailwindcss";
+/* The face the book is quoted in, wherever a screen quotes it. Bundled, because
+   the window loads nothing from outside. */
+@import "@fontsource-variable/literata/wght.css";
 @plugin "daisyui" {
   themes: babelbook --default, babelbook-dark;
 }
@@ -139,6 +142,9 @@
   --ok: #166534;
   --ok-soft: #dcfce7;
   --ok-line: #86efac;
+
+  /* The words of the book, told from the words of the application. */
+  --book: "Literata Variable", Georgia, "Times New Roman", serif;
 
   /* What a card wears under the pointer. A shadow is a colour too, so it is
      declared here with the rest of them. */

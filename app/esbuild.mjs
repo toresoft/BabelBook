@@ -72,3 +72,10 @@ await cp("main/db/migrations", "dist/main/migrations", { recursive: true });
  * without it is an app whose settings screen has nothing to offer.
  */
 await cp("catalog", "dist/catalog", { recursive: true });
+
+/**
+ * The face the book is quoted in goes out with the application, and its
+ * licence asks to go out with it. The Angular build would not take it: the
+ * package is hoisted above the folder it accepts assets from.
+ */
+await cp("../node_modules/@fontsource-variable/literata/LICENSE", "dist/licenses/Literata-OFL.txt");

@@ -1,4 +1,4 @@
-<section class="project" data-testid="project" *transloco="let t">
+<section class="project" [class.project--terms]="atTerms()" data-testid="project" *transloco="let t">
   @if (project(); as found) {
     <div class="project__main">
       <nav class="crumbs" data-testid="project-crumbs" [attr.aria-label]="t('project.back')">
@@ -51,16 +51,18 @@
               data-testid="phase-progress"></progress>
           }
         </div>
-      } @else {
+      } @else if (!atTerms()) {
         <progress
           class="progress progress-primary"
           max="100"
           data-testid="book-progress"
           [value]="percent(found)"></progress>
       }
-      <p class="project__counts" data-testid="book-counts">
-        {{ t('project.translated', { done: found.progress.done, total: found.progress.total }) }}
-      </p>
+      @if (!atTerms()) {
+        <p class="project__counts" data-testid="book-counts">
+          {{ t('project.translated', { done: found.progress.done, total: found.progress.total }) }}
+        </p>
+      }
 
       @if (startFailure(); as failed) {
         <div class="alert alert-error" role="alert" data-testid="start-failure">
@@ -81,6 +83,9 @@
             [attr.data-testid]="'tab-' + name"
             (click)="show(name)">
             {{ t('project.tabs.' + name) }}
+            @if (name === "terms" && atTerms() && termsLeft() > 0) {
+              <span class="project__waiting" data-testid="terms-waiting">{{ termsLeft() }}</span>
+            }
           </button>
         }
       </nav>
@@ -88,7 +93,7 @@
       <div class="project__panel">
         @switch (tab()) {
           @case ("terms") { <bb-terms [projectId]="found.id" [gate]="found.actions.includes('TERMS_APPROVED')"
-                                       (refused)="refused($event)" /> }
+                                       (refused)="refused($event)" (left)="termsLeft.set($event)" /> }
           @case ("exclusions") { <bb-exclusions [projectId]="found.id" (refused)="refused($event)" /> }
           @case ("units") { <bb-units [projectId]="found.id" /> }
           @case ("report") { <bb-report [projectId]="found.id" /> }

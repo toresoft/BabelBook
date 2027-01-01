@@ -75,6 +75,9 @@ describe("terms", () => {
       .toBe("The road to Rivendell was long.");
     // A term nobody extracted never had a sentence, and does not pretend to.
     expect(listed.find((term) => term.id === "t2")?.context).toBeNull();
+    expect(listed.find((term) => term.id === "t1")?.excerpt)
+      .toEqual({ before: "The road to ", term: "Rivendell", after: " was long." });
+    expect(listed.find((term) => term.id === "t2")?.excerpt).toBeNull();
   });
 
   it("records a decision and the edited rendering together", () => {
@@ -100,6 +103,19 @@ describe("terms", () => {
     decideTerms(db, "p1", [{ id: "t1", approval: "rejected" }]);
 
     expect(listTerms(db, "p1").find((term) => term.id === "t1")?.approval).toBe("rejected");
+  });
+
+  /**
+   * At the gate every press is saved as it is made, so the way back from one
+   * made by mistake has to be a decision like the others.
+   */
+  it("takes a verdict back, and keeps the rendering that was written with it", () => {
+    const db = seeded();
+    decideTerms(db, "p1", [{ id: "t2", approval: "approved", target: "nanerottolo" }]);
+
+    expect(decideTerms(db, "p1", [{ id: "t2", approval: "pending" }])).toEqual({ approved: 0, rejected: 0 });
+    expect(listTerms(db, "p1").find((term) => term.id === "t2"))
+      .toMatchObject({ approval: "pending", target: "nanerottolo" });
   });
 
   it("decides all of them or none, so a half-approved gate cannot be saved", () => {

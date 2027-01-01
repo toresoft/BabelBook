@@ -56,3 +56,12 @@ bb-side { flex: 1 1 20rem; min-width: 16.5rem; max-width: 28.75rem; min-height: 
 .project__panel > bb-terms,
 .project__panel > bb-exclusions,
 .project__panel > bb-units { flex: 1; min-height: 0; }
+
+/* Stopped at the terms the list is what the window is for: the column beside
+   it gives back what it can, and the other tabs are still places to go. */
+.project--terms bb-side { flex: 0 1 19rem; }
+.project--terms .tab:not(.tab-active) { color: var(--text-soft); }
+.project__waiting {
+  margin-left: 0.4rem; padding: 0.05rem 0.45rem; border-radius: 1rem;
+  background: var(--warning-soft); color: var(--warning-soft-text); font-size: 0.75rem;
+}

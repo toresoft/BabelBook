@@ -108,7 +108,11 @@
         "cancelled": "Phase cancelled: {{phase}}",
         "left": "Phase left open: {{phase}}"
       }
-    }
+    },
+    "editSettings": "Edit settings",
+    "pause": "Pause",
+    "yourTurn": "Waiting for your terms",
+    "tokensBoth": "{{tokensIn}} + {{tokensOut}}"
   },
   "phase": {
     "analyze": "Analysing the book",
@@ -120,7 +124,8 @@
     "running": "running",
     "waiting": "waiting",
     "failed": "failed",
-    "doneIn": "done in {{duration}}"
+    "doneIn": "done in {{duration}}",
+    "yours": "your turn"
   },
   "alerts": {
     "paused": "The run paused",
@@ -288,46 +293,85 @@
     "failed": "The setting could not be saved."
   },
   "terms": {
-    "title": "Terms",
-    "lead": "{{count}} terms to decide. The translation will honour them.",
+    "title": "How should these terms be rendered?",
+    "lead": "An approved term stays the same throughout the book. Without a decision, the model chooses.",
     "empty": "No terms were extracted for this book.",
-    "allApprovals": "All states",
-    "columns": {
-      "term": "Term",
-      "rendering": "Rendering",
-      "state": "State"
+    "show": "Show",
+    "filters": {
+      "all": "All",
+      "left": "To decide",
+      "made": "Decided"
     },
-    "occurrences": "{{count}} occurrences",
+    "search": "Find a term",
+    "columns": {
+      "term": "In the book",
+      "rendering": "In the translation",
+      "decision": "Decision"
+    },
+    "occurrences": "{{count}} times",
+    "occurrencesOne": "once",
     "origin": {
       "glossary": "from the glossary",
       "extracted": "extracted",
       "manual": "yours"
     },
-    "approval": {
-      "pending": "undecided",
-      "approved": "approved",
-      "rejected": "rejected"
-    },
-    "rule": "Rule",
     "rules": {
       "dnt": "Do not translate",
       "prefer": "Preferred rendering",
       "must": "Required rendering"
     },
-    "target": "Rendering",
+    "ruleShort": {
+      "dnt": "Do not translate",
+      "prefer": "Preferred",
+      "must": "Required"
+    },
+    "targetOf": "Rendering of {{term}}",
+    "ruleOf": "Rule for {{term}}",
+    "decisionOn": "Decision on {{term}}",
     "context": "Context",
+    "details": "Details of {{term}}",
     "approve": "Approve",
+    "approved": "Approved",
     "reject": "Reject",
-    "edit": "Edit",
+    "rejected": "Rejected",
+    "approveTerm": "Approve {{term}}",
+    "approvedTerm": "Approved: {{term}}",
+    "rejectTerm": "Reject {{term}}",
+    "rejectedTerm": "Rejected: {{term}}",
+    "takeBack": "Take the decision back",
+    "insist": "Redo the paragraphs with this term",
+    "modelChooses": "The model chooses",
     "promote": "Promote to a glossary…",
-    "approveAll": "Approve all",
-    "save": "Save {{count}} decisions",
+    "left": "{{count}} terms undecided",
+    "leftOne": "1 term undecided",
+    "leftNone": "Every term has a decision.",
+    "approvedNow": "{{count}} terms approved.",
+    "approvedNowOne": "1 term approved.",
+    "undo": "Undo",
+    "approveRest": "Approve the remaining {{count}}",
+    "approveLast": "Approve the last one",
     "approveGate": "Save and continue",
+    "ask": {
+      "title": "{{count}} terms have no decision",
+      "titleOne": "1 term has no decision",
+      "body": "If you continue, the model renders them as it sees fit, and not always the same way throughout the book.",
+      "bodyOne": "If you continue, the model renders it as it sees fit, and not always the same way throughout the book.",
+      "approve": "Approve all {{count}} and continue",
+      "approveOne": "Approve it and continue",
+      "go": "Continue without approving them",
+      "goOne": "Continue without approving it",
+      "back": "Back to the terms"
+    },
+    "allDecided": "You have decided every term.",
+    "noneDecided": "You have not decided any term yet.",
+    "noMatch": "No term matches the search.",
+    "showAll": "Show every term",
     "invalidates": "This change retranslates {{units}} units that are already done.",
     "invalidationCost": "About {{tokensIn}} tokens in and {{tokensOut}} out.",
     "confirmChange": "Apply anyway",
     "cancel": "Cancel",
-    "failed": "The decisions could not be saved."
+    "failed": "The decisions could not be saved.",
+    "retry": "Try again"
   },
   "exclusions": {
     "title": "Exclusions",

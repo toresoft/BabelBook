@@ -1,3 +1,22 @@
+/* Measured on itself and not on the window: the column beside it grows and
+   shrinks, and what matters is the room the rows are left with. */
+.terms {
+  height: 100%; display: flex; flex-direction: column; gap: 0.75rem; container-type: inline-size;
+}
+.terms > :not(.terms__scroll) { flex: none; }
+
+.terms__head h2 { margin: 0; font-size: 1.125rem; line-height: 1.35; font-weight: 600; }
+.terms__head p { margin: 0; font-size: 0.8125rem; color: var(--text-soft); }
+
+.terms__bar { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
+.terms__filters { display: flex; padding: 2px; border-radius: 7px; background: var(--surface-raised); }
+.terms__filter {
+  height: 2rem; padding: 0 0.65rem; border-radius: 5px; font-size: 0.8125rem; color: var(--text-soft);
+}
+.terms__filter--on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: var(--rest); }
+.terms__search { width: 11rem; }
+.terms__search::placeholder { color: var(--text-muted); }
+
 .terms__warning {
   border: 1px solid var(--warning-line); background: var(--warning-box); border-radius: 6px;
   padding: 0.75rem; display: grid; gap: 0.4rem;
@@ -6,24 +25,76 @@
 .terms__cost { color: var(--warning-soft-text); font-size: 0.85rem; }
 .terms__warningActions { display: flex; gap: 0.5rem; }
 
-.terms__filter { width: 10rem; }
-
-/*
- * The fields of one term, under the row they belong to.
- *
- * The table says what a term is and what was decided; this says what it will
- * become, and only for the one being looked at. It is inset and tinted so a
- * long list of rows cannot be mistaken for a long list of forms.
- */
-.term__editor {
-  padding: 0.75rem 1rem 0.9rem 2rem; background: var(--surface-raised);
-  border-bottom: 1px solid var(--line); display: grid; gap: 0.5rem;
+/* The rows are the only thing that scrolls. */
+.terms__scroll {
+  flex: 1; min-height: 8rem; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px;
 }
-.term__sense, .term__origin { margin: 0; color: var(--text-muted); font-size: 0.8rem; }
-.term__fields { display: flex; gap: 0.75rem; flex-wrap: wrap; }
-.term__fields label { display: grid; gap: 0.2rem; font-size: 0.8rem; color: var(--text-muted); }
+.terms__table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+.terms__table th, .terms__table td {
+  padding: 0.55rem 0.5rem; text-align: left; vertical-align: top; font-weight: 400;
+  border-bottom: 1px solid var(--line);
+}
+.terms__table tr > :first-child { padding-left: 1rem; }
+.terms__table tr > :last-child { padding-right: 1rem; }
+.terms__table thead th {
+  position: sticky; top: 0; z-index: 1; padding-block: 0.4rem; background: var(--surface-raised);
+  font-size: 0.75rem; font-weight: 600; color: var(--text-soft);
+}
+/* The verdict takes what its two buttons take, whatever the window does: in a
+   share of the width they ran out of the table beside a wider column. */
+.terms__rendered { width: 27%; }
+.terms__decision { width: 14.75rem; }
 
-.terms__failure { color: var(--danger); font-size: 0.85rem; margin: 0; }
-.terms__footer { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+.terms__source { min-height: 1.5rem; font-size: 0.9375rem; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
+.terms__source:hover { text-decoration: underline; }
+.terms__times { margin-left: 0.25rem; font-size: 0.75rem; color: var(--text-muted); white-space: nowrap; }
+.terms__sentence, .terms__paragraph, .terms__names { font-family: var(--book); }
+.terms__sentence {
+  margin: 0.15rem 0 0; font-size: 0.84rem; line-height: 1.45; color: var(--text-soft); overflow-wrap: anywhere;
+}
+.terms__sentence strong { font-weight: 600; color: var(--text); }
 
-.term__edit { padding-inline: 0.4rem; color: var(--text-muted); }
+.terms__target { width: 100%; font-size: 0.875rem; }
+.terms__rule { width: 100%; height: 1.5rem; padding: 0 0.3rem; font-size: 0.75rem; color: var(--text-muted); }
+.terms__rule option { background: var(--surface); color: var(--text); }
+.terms__model { margin: 0; padding: 0.35rem 0.3rem; font-size: 0.8125rem; color: var(--text-muted); }
+
+/* Wide enough for the longer of its two words, or the one beside it would
+   move as the verdict is given. */
+.terms__verdicts { display: flex; gap: 0.4rem; }
+.terms__verdict { min-width: 5.9rem; padding-inline: 0.5rem; }
+.terms__verdict--yes { min-width: 6.65rem; }
+.terms__quiet { background: var(--surface); border-color: var(--line-strong); box-shadow: none; }
+@media (hover: hover) { .terms__quiet:hover { background: var(--surface-raised); } }
+
+.terms__empty { display: grid; justify-items: center; gap: 0.6rem; padding: 2.25rem 1rem; color: var(--text-soft); }
+.terms__empty p { margin: 0; }
+.terms__failure { margin: 0; display: flex; align-items: center; gap: 0.6rem; color: var(--danger); font-size: 0.85rem; }
+
+.terms__foot { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.terms__left { flex: 1; min-width: 7.5rem; margin: 0; font-size: 0.8125rem; color: var(--text-soft); }
+.terms__undo { margin-left: 0.25rem; font-weight: 600; color: var(--accent); }
+.terms__undo:hover { text-decoration: underline; }
+
+.terms__ask { max-width: 28.75rem; display: grid; gap: 0.5rem; }
+.terms__ask h3 { margin: 0; font-size: 1.125rem; line-height: 1.35; font-weight: 600; }
+.terms__ask p { margin: 0; color: var(--text-soft); }
+.terms__ask .terms__names {
+  margin-block: 0.25rem 0.75rem; padding: 0.6rem 0.75rem; max-height: 9rem; overflow-y: auto;
+  border-radius: 6px; background: var(--surface-raised); color: var(--text);
+}
+dialog:focus-visible { outline: none; }
+
+/* No room for the words: the icons say it, and the words stay for whoever
+   hears the screen or waits on the button. */
+@container (max-width: 38rem) {
+  .terms__rendered { width: 36%; }
+  .terms__decision { width: 6.5rem; }
+  .terms__target { padding-inline: 0.5rem; font-size: 0.8125rem; }
+  .terms__word { display: none; }
+  .terms__verdict, .terms__verdict--yes { min-width: 0; width: 2.25rem; padding: 0; }
+}
+
+/* The dialog floats; the element around it took a gap of the column, and the
+   list behind jumped as it opened. */
+bb-detail { display: contents; }

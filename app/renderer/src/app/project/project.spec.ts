@@ -268,6 +268,40 @@ describe("Project", () => {
     expect(fixture.componentInstance.tab()).toBe("terms");
   });
 
+  /**
+   * At this gate the one question is what to do with the terms: a bar at zero
+   * and "0 of 24 translated" took the room of two of them to say nothing.
+   */
+  it("counts on the tab the terms that wait, and leaves the empty bar out", async () => {
+    const answer = bridge({ ...detail, state: "waiting-terms", actions: ["TERMS_APPROVED", "PAUSE"] });
+    const term = {
+      source: "Rivendell", target: null, rule: "dnt", origin: "extracted", occurrences: 1,
+      sense: null, context: null, excerpt: null, note: null,
+    };
+    const { fixture } = mount(vi.fn(async (channel: string, payload?: unknown) => channel === "terms.list"
+      ? [{ ...term, id: "t1", approval: "pending" }, { ...term, id: "t2", approval: "approved" }]
+      : answer(channel, payload)) as unknown as ReturnType<typeof bridge>);
+    for (let turn = 0; turn < 3; turn++) {
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+
+    const get = (testid: string): HTMLElement | null =>
+      fixture.nativeElement.querySelector(`[data-testid=${testid}]`);
+    expect(get("terms-waiting")!.textContent).toContain("1");
+    expect(get("book-progress")).toBeNull();
+    expect(get("book-counts")).toBeNull();
+  });
+
+  it("keeps the bar, and counts nothing on the tab, away from that gate", async () => {
+    const { fixture } = mount(bridge({ ...detail, state: "waiting-code", actions: ["CODE_REVIEWED"] }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector("[data-testid=book-progress]")).not.toBeNull();
+    expect(fixture.nativeElement.querySelector("[data-testid=terms-waiting]")).toBeNull();
+  });
+
   it("opens on the exclusions when that is the gate", async () => {
     const { fixture } = mount(bridge({ ...detail, state: "waiting-code", actions: ["CODE_REVIEWED"] }));
     await fixture.whenStable();

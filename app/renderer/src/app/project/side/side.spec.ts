@@ -153,6 +153,62 @@ describe("Side", () => {
       .toContain(it_IT.library.pause);
   });
 
+  describe("while the book waits for its terms", () => {
+    const atTheGate = async (overrides: Partial<ProjectDetail> = {}) => {
+      const { fixture } = mount({
+        state: "waiting-terms", actions: ["TERMS_APPROVED", "PAUSE"],
+        providerName: "Somebody", modelName: "A Model",
+        tokens: { in: 13880, out: 6112, reasoning: 0 }, runEndedAt: "2026-08-30T09:01:05.000Z",
+        phases: detail.phases.map((entry, at) => at < 2
+          ? { ...entry, state: "done" as const, startedAt: "2026-08-30T09:00:00.000Z", endedAt: "2026-08-30T09:00:05.000Z" }
+          : entry),
+        ...overrides,
+      });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return fixture.nativeElement.querySelector("[data-testid=side]") as HTMLElement;
+    };
+
+    /** The blue button of the screen is the one that goes on; the loudest one used to stop. */
+    it("leaves the one loud button to the terms, and still offers to pause", async () => {
+      const side = await atTheGate();
+
+      expect(side.querySelector("[data-testid=project-pause]")!.textContent).toContain(it_IT.project.pause);
+      expect(side.querySelector(".btn-primary")).toBeNull();
+    });
+
+    it("says whose turn it is, on the state and on the phase", async () => {
+      const side = await atTheGate();
+
+      expect(side.querySelector("[data-testid=side-status]")!.textContent).toContain(it_IT.project.yourTurn);
+      expect(side.querySelector("[data-testid=side-phase-candidates]")!.textContent).toContain(it_IT.phase.yours);
+      expect(side.querySelector("[data-testid=side-phase-analyze]")!.textContent).not.toContain(it_IT.phase.yours);
+    });
+
+    it("shows where the run has got to before what the book is", async () => {
+      const side = await atTheGate();
+      const at = (testid: string) => [...side.querySelectorAll("*")]
+        .indexOf(side.querySelector(`[data-testid=${testid}]`)!);
+
+      expect(at("side-panel-progress")).toBeLessThan(at("side-edit"));
+      expect(at("side-panel-progress")).toBeLessThan(at("side-meta"));
+    });
+
+    it("does not date the end of a run that is waiting, and spaces its thousands", async () => {
+      const side = await atTheGate();
+
+      expect(side.textContent).not.toContain(it_IT.project.endedOn);
+      expect(side.querySelector("[data-testid=side-tokens]")!.textContent).toContain("13.880 + 6.112");
+    });
+
+    it("still warns, and still opens the settings", async () => {
+      const side = await atTheGate({ layout: "pre-paginated" });
+
+      expect(side.querySelector("[data-testid=alert-layout]")).not.toBeNull();
+      expect(side.querySelector("[data-testid=side-edit]")!.textContent).toContain(it_IT.project.editSettings);
+    });
+  });
+
   it("keeps deleting quiet, and asks before doing it", async () => {
     const { fixture } = mount();
     await fixture.whenStable();

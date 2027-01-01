@@ -113,7 +113,7 @@ export interface Invocations {
     req: {
       projectId: string;
       decisions: Array<{
-        id: string; approval: "approved" | "rejected";
+        id: string; approval: TermRow["approval"];
         target?: string | null; rule?: TermRule; note?: string | null;
       }>;
       /**

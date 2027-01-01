@@ -62,6 +62,7 @@
     "@angular/forms": "^22.1.0",
     "@angular/platform-browser": "^22.1.0",
     "@angular/router": "^22.1.0",
+    "@fontsource-variable/literata": "^6.0.4",
     "@jsverse/transloco": "^8.4.0",
     "@playwright/test": "^1.50.0",
     "@tailwindcss/postcss": "^4.3.3",

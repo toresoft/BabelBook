@@ -377,6 +377,13 @@ export interface InvalidationPreview {
  */
 export type TermRule = "dnt" | "prefer" | "must";
 
+/** A sentence, cut around the term it is shown for. `term` is empty where the book writes it otherwise. */
+export interface TermExcerpt {
+  before: string;
+  term: string;
+  after: string;
+}
+
 /**
  * A term as the approval gate shows it.
  *
@@ -395,13 +402,15 @@ export interface TermRow {
   /** Which meaning of the word this entry is about; null when it has only one. */
   sense: string | null;
   /**
-   * The first sentence the term appears in.
+   * The first paragraph the term appears in.
    *
    * The gate is unanswerable without it: "Rivendell, do not translate" asks
    * the user to recall a book they may not have read. It comes from the stored
    * candidate report, so it is null for a term nobody extracted.
    */
   context: string | null;
+  /** The sentence of `context` the term is in: what a row has room for. */
+  excerpt: TermExcerpt | null;
   note: string | null;
 }
 

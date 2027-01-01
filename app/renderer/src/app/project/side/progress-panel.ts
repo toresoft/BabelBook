@@ -21,6 +21,9 @@ import { between } from "../../core/durations";
 export class ProgressPanel {
   readonly phases = input.required<PhaseProgress[]>();
 
+  /** The phase whose result waits for the reader, if the run is stopped at one. */
+  readonly yours = input<PhaseProgress["phase"] | null>(null);
+
   #transloco = inject(TranslocoService);
 
   /** How long a finished phase took, in the catalogue's own words. */

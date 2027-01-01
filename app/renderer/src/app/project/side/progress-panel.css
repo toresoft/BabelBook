@@ -15,6 +15,9 @@
 .phases__dot--paused {
   border-color: var(--warning); background: var(--warning-box); color: var(--warning);
 }
+/* Done by the run and not by the reader: the colour of what is waited for. */
+.phases__dot--yours { border-width: 5px; border-color: var(--warning-soft-text); background: var(--warning-soft); }
+.phases__name--yours { font-weight: 600; }
 .phases__dot--paused i { width: 2px; height: 7px; border-radius: 1px; background: currentColor; }
 /* The running mark is a spinner daisyUI draws, and it must not be a
    `phases__dot`.

@@ -40,6 +40,15 @@ export class Project implements OnDestroy {
   readonly tab = signal<Tab>("terms");
   readonly phase = signal<string | null>(null);
 
+  /** How many terms have no verdict yet, as the gate itself counts them. */
+  readonly termsLeft = signal(0);
+
+  /**
+   * Whether the book is stopped at the terms, where the one thing to do is
+   * decide about them: what only says the run is stopped gives them its room.
+   */
+  readonly atTerms = computed(() => this.project()?.state === "waiting-terms");
+
   /** Why the last start, or the last gate, did not set the run going. */
   readonly startFailure = signal<Told | null>(null);
 

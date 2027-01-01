@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy, Component, computed, effect, inject, input, OnDestroy, output, signal,
 } from "@angular/core";
+import { NgTemplateOutlet } from "@angular/common";
 import { TranslocoDirective, TranslocoService } from "@jsverse/transloco";
 import type { IpcFailure, LogLine, ProjectDetail, RetryKind } from "../../../../../shared/dto.js";
 import { sameLanguage } from "../../../../../shared/languages.js";
@@ -46,10 +47,10 @@ const ALERT_TITLES: Record<Exclude<AlertCard["kind"], "stopped">, string> = {
 @Component({
   selector: "bb-side",
   standalone: true,
-  imports: [Detail, ProgressPanel, ProjectSettings, TranslocoDirective],
+  imports: [Detail, NgTemplateOutlet, ProgressPanel, ProjectSettings, TranslocoDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./side.html",
-  styleUrls: ["../list.css", "./side.css"],
+  styleUrls: ["../list.css", "./side.css", "./side-terms.css"],
 })
 export class Side implements OnDestroy {
   readonly project = input.required<ProjectDetail>();
@@ -62,6 +63,15 @@ export class Side implements OnDestroy {
    * seconds gets pressed again.
    */
   readonly downloading = input(false);
+
+  /**
+   * Whether the run is stopped at the terms.
+   *
+   * The screen has one thing to ask there, and the column beside it steps
+   * back: nothing in it is the loud act, and where the run has got to comes
+   * before what the book is.
+   */
+  readonly atTerms = computed(() => this.project().state === "waiting-terms");
 
   readonly start = output<void>();
   /** Asks again for the paragraphs a finished book was left without, or has in doubt. */
@@ -246,7 +256,7 @@ export class Side implements OnDestroy {
    * with the machine the day it changes.
    */
   primary(): { label: string; event: "START" | "PAUSE" } | null {
-    if (this.can("PAUSE")) return { label: "library.pause", event: "PAUSE" };
+    if (this.can("PAUSE")) return { label: this.atTerms() ? "project.pause" : "library.pause", event: "PAUSE" };
     if (this.can("RESUME")) return { label: "library.resume", event: "START" };
     if (this.can("START")) return { label: "library.translate", event: "START" };
     return null;
@@ -296,6 +306,27 @@ export class Side implements OnDestroy {
     const started = this.project().runStartedAt;
     if (started === null) return null;
     return between(this.#transloco, started, this.project().runEndedAt ?? new Date().toISOString());
+  }
+
+  /** From which language into which: by name where there is somebody reading, by code elsewhere. */
+  languages(): string {
+    const { sourceLanguage, targetLanguage } = this.project();
+    if (!this.atTerms()) return `${sourceLanguage ?? "—"} → ${targetLanguage}`;
+    const names = new Intl.DisplayNames([this.#transloco.getActiveLang()], { type: "language" });
+    const named = (code: string | null): string => {
+      try {
+        return code === null ? "—" : names.of(code) ?? code;
+      } catch {
+        // A book declares its own language, and may declare anything.
+        return code ?? "—";
+      }
+    };
+    return `${named(sourceLanguage)} → ${named(targetLanguage)}`;
+  }
+
+  /** A number with its thousands apart, four figures included: Italian leaves those together by default. */
+  figure(value: number): string {
+    return new Intl.NumberFormat(this.#transloco.getActiveLang(), { useGrouping: true }).format(value);
   }
 
   /** A timestamp as the reader's own calendar writes it, not as the database stored it. */
