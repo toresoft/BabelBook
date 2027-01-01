@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { basename } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import {
   archiveCodeSurfaces, assertUtf8, declaredType, detectLayout, extract, hasOverlays, MIMETYPE_BYTES,
@@ -7,6 +8,7 @@ import {
   type TranslationUnit,
 } from "../../../core/epub/index.ts";
 import type { CreatedProject, CreateProjectRequest as CreateInput } from "../../shared/dto.ts";
+import { coverUrl } from "../protocol.ts";
 import { enterState, leaveState } from "../run/states.ts";
 import { assertProviderChosen } from "./provider.ts";
 import { createWorkspace, copySource, deleteWorkspace, extractCover, type Workspace } from "../workspace.ts";
@@ -126,7 +128,8 @@ export async function createProject(
     const layout = detectLayout(pkg);
     const overlays = hasOverlays(epub.entries);
     const surfaces = archiveCodeSurfaces(epub.entries);
-    const coverPath = await extractCover(workspace, epub.entries, pkg);
+    const cover = await extractCover(workspace, epub.entries, pkg);
+    const coverFile = cover === null ? null : basename(cover);
 
     const declaredLanguage = usableLanguage(pkg.language);
     const sourceLanguage = input.sourceLanguage ?? declaredLanguage;
@@ -236,7 +239,7 @@ export async function createProject(
         workspace.root, sha256, new Date().toISOString(), input.description ?? null,
         sourceLanguage, input.targetLanguage, input.providerId, input.modelId,
         sourceLanguage === null ? "needs-language" : "ready", layout.book, overlays ? 1 : 0,
-        coverPath === null ? null : coverPath.split("/").pop()!,
+        coverFile,
       );
 
       const insertDocument = db.prepare(
@@ -308,7 +311,7 @@ export async function createProject(
       id: projectId,
       title: pkg.title,
       ...(pkg.author === undefined ? {} : { author: pkg.author }),
-      coverPath,
+      coverPath: coverFile === null ? null : coverUrl(projectId, coverFile),
       declaredLanguage,
       documents: documents.length,
       units: { total: allUnits.length, work: work.length, byState },

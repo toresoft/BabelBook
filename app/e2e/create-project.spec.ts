@@ -56,6 +56,12 @@ async function settled(window: Page): Promise<void> {
   throw new Error("the run never let go of the application");
 }
 
+/** Two pixels by three: small, and an image a browser really decodes. */
+const COVER = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAAAAACcgYFdAAAADUlEQVR4nGNoaGAAIwANiQMBNh/1KwAAAABJRU5ErkJggg==",
+  "base64",
+);
+
 async function fixture(dir: string, name: string, spec: Parameters<typeof buildEpub>[0]) {
   const path = join(dir, name);
   await writeFile(path, await buildEpub(spec));
@@ -70,6 +76,8 @@ test("creates a project from an EPUB and shows it in the library", async () => {
       { path: "OEBPS/c1.xhtml", xhtml: "<p>One</p><p>Two</p>" },
       { path: "OEBPS/c2.xhtml", xhtml: "<p>Three</p>" },
     ],
+    extra: [{ path: "OEBPS/cover.png", bytes: COVER }],
+    manifestExtra: `<item id="cover-image" href="cover.png" media-type="image/png" properties="cover-image"/>`,
   });
 
   const { app, window } = await launch(dir, epub);
@@ -79,6 +87,9 @@ test("creates a project from an EPUB and shows it in the library", async () => {
 
   await expect(window.getByTestId("preview-title")).toHaveText("End To End");
   await expect(window.getByTestId("estimate")).toBeVisible();
+  // Drawn, and not only there: an image whose address answers nothing is in
+  // the page all the same, as a broken mark beside the title.
+  await expect(window.getByRole("img", { name: "End To End" })).toHaveJSProperty("naturalWidth", 2);
 
   await window.getByTestId("target-language").selectOption("it");
   await window.getByTestId("create").click();

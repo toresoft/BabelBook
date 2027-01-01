@@ -262,8 +262,10 @@ describe("createProject", () => {
 
     const created = await createProject(db, dir, { epubPath: epub, targetLanguage: "it", ...CHOICE });
 
-    expect(created.coverPath).not.toBeNull();
-    expect(existsSync(created.coverPath!)).toBe(true);
+    // An address the window can load, and not the file's: it cannot read the disk,
+    // and was asking the renderer's own tree for a path that is not in it.
+    expect(created.coverPath).toBe(`app://cover/${created.id}/cover.png`);
+    expect(existsSync(join(dir, "projects", created.id, "cover.png"))).toBe(true);
     expect(existsSync(join(dir, "projects", created.id, "source.epub"))).toBe(true);
   });
 
